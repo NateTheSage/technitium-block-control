@@ -107,6 +107,18 @@
   "error_invalid_domain": {
     "message": "Invalid domain."
   },
+  "popup_server_failed": {
+    "message": "$1: $2 Its entries are missing and its status is unknown."
+  },
+  "popup_action_failed": {
+    "message": "Not applied on $1: $2"
+  },
+  "popup_state_partial": {
+    "message": "Adblocking: OFF on $1"
+  },
+  "tag_allowed_on": {
+    "message": "allowed on $1"
+  },
   "btn_allow": {
     "message": "Allow"
   },
@@ -214,6 +226,33 @@
   },
   "options_card_connection_title": {
     "message": "Connection"
+  },
+  "options_servers_note": {
+    "message": "If your network has several Technitium servers, add all of them. The extension combines their query logs and applies every change to all of them."
+  },
+  "options_add_server": {
+    "message": "Add server"
+  },
+  "options_remove_server": {
+    "message": "Remove server"
+  },
+  "options_label_server_name": {
+    "message": "Name (optional)"
+  },
+  "options_placeholder_server_name": {
+    "message": "e.g. Primary"
+  },
+  "options_error_url": {
+    "message": "\"$1\" is not a valid URL. It must start with http:// or https://."
+  },
+  "options_error_apikey": {
+    "message": "The API key for \"$1\" is missing."
+  },
+  "options_error_duplicate": {
+    "message": "\"$1\" is listed more than once."
+  },
+  "options_confirm_leftover": {
+    "message": "These temporary allows could not be removed: $1. If you continue, they stay allowed on that server until you remove them there. Continue?"
   },
   "options_label_baseurl": {
     "message": "Technitium URL"

@@ -7,13 +7,15 @@ const { startMockTechnitium } = require("./mockTechnitium.js");
 
 const EXTENSION_DIR = path.resolve(__dirname, "../..");
 
-async function launch(t) {
-  const server = await startMockTechnitium();
+// Without `names`, one server is set up in the format used until 0.4.0.
+async function launch(t, { names } = {}) {
+  const servers = await Promise.all((names || [""]).map(startMockTechnitium));
+  const [server] = servers;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "tac-test-"));
   let context;
   t.after(async () => {
     await context?.close();
-    await server.close();
+    await Promise.all(servers.map((s) => s.close()));
     fs.rmSync(profile, { recursive: true, force: true });
   });
 
@@ -39,13 +41,28 @@ async function launch(t) {
   const page = await context.newPage();
   await page.goto(`${origin}/options/options.html`);
   await page.evaluate(
-    (baseUrl) =>
-      chrome.storage.local.set({ baseUrl, apiKey: "token", uiLanguage: "en" }),
-    server.baseUrl,
+    (settings) => chrome.storage.local.set({ ...settings, uiLanguage: "en" }),
+    names
+      ? {
+          servers: servers.map(({ baseUrl }, i) => ({
+            id: names[i].toLowerCase(),
+            name: names[i],
+            baseUrl,
+            apiKey: "token",
+          })),
+        }
+      : { baseUrl: server.baseUrl, apiKey: "token" },
   );
 
   return {
     server,
+    servers,
+    async openOptions() {
+      const options = await context.newPage();
+      await options.goto(`${origin}/options/options.html`);
+      await options.locator(".server").first().waitFor();
+      return options;
+    },
     send: (msg) => page.evaluate((m) => chrome.runtime.sendMessage(m), msg),
     storageGet: (key) =>
       page.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key),

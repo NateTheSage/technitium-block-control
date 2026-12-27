@@ -51,7 +51,8 @@ Nach der Installation muss die Extension mit deinem Technitium Server verbunden 
 3. **API Token:**
    * Im Technitium Web-Panel: `Username` → `Create API Token`.
    * Token/User mit ausreichenden Rechten für Settings, Logs und Allowlist erstellen.
-4. Speichern.
+4. **Mehrere Server im selben Netzwerk?** Klicke für jeden auf **Server hinzufügen**. Die Extension behandelt sie wie einen: Sie fasst ihre Query Logs zusammen und wendet jede Änderung auf allen an. Ist ein Server nicht erreichbar, funktionieren die übrigen weiter und das Popup weist darauf hin.
+5. Speichern.
 
 ---
 
@@ -105,7 +106,7 @@ Jeder `PerformanceResourceTiming`-Eintrag enthält einen `initiatorType` (z. B. 
 
 **Wo werden Daten gespeichert?**
 
-- Die Konfiguration (Basis-URL deines Technitium-Servers, API-Token, UI-Einstellungen, Temp-Allow-Regeln, erkannte Client-IP-Adressen, Query-Log-App) wird ausschließlich lokal in `chrome.storage.local` des Browsers gespeichert.
+- Die Konfiguration (Namen, URLs und API-Token deiner Server, UI-Einstellungen, Temp-Allow-Regeln, erkannte Client-IP-Adressen) wird ausschließlich lokal in `chrome.storage.local` des Browsers gespeichert.
 - Es werden **keine Daten** an Dritte oder fremde Server übertragen - nur an den von dir konfigurierten Technitium-DNS-Server. Die Anfrage zur Erkennung der Client-IP geht wie jede andere DNS-Anfrage an deinen DNS-Server.
 
 **Berechtigungen & Zugriff auf Websites**

@@ -303,33 +303,66 @@
             <section class="card">
                 <h2 data-i18n="options_card_connection_title">Verbindung</h2>
 
-                <label class="field">
-                    <span class="label" data-i18n="options_label_baseurl"
-                        >Technitium URL</span
-                    >
-                    <input
-                        type="text"
-                        id="baseUrl"
-                        data-i18n-placeholder="options_placeholder_baseurl"
-                        placeholder="http://10.10.0.2:5380"
-                        autocomplete="off"
-                    />
-                    <span class="help" data-i18n="options_help_baseurl"
-                        >Beispiel: https://dns.example.com oder
-                        http://10.10.0.2:5380</span
-                    >
-                </label>
+                <p class="note" data-i18n="options_servers_note">
+                    Mehrere Server im selben Netzwerk werden wie einer behandelt.
+                </p>
 
-                <label class="field">
-                    <span class="label" data-i18n="options_label_apikey"
-                        >API Key</span
-                    >
-                    <input type="password" id="apiKey" autocomplete="off" />
-                    <span class="help" data-i18n="options_help_apikey"
-                        >Wird lokal im Browser gespeichert
-                        (chrome.storage.local).</span
-                    >
-                </label>
+                <div id="servers"></div>
+                <button type="button" id="addServer" data-i18n="options_add_server">
+                    Server hinzufügen
+                </button>
+
+                <template id="serverTemplate">
+                    <fieldset class="server">
+                        <label class="field">
+                            <span class="label" data-i18n="options_label_server_name"
+                                >Name (optional)</span
+                            >
+                            <input
+                                type="text"
+                                class="serverName"
+                                data-i18n-placeholder="options_placeholder_server_name"
+                                autocomplete="off"
+                            />
+                        </label>
+                        <label class="field">
+                            <span class="label" data-i18n="options_label_baseurl"
+                                >Technitium URL</span
+                            >
+                            <input
+                                type="text"
+                                class="serverUrl"
+                                data-i18n-placeholder="options_placeholder_baseurl"
+                                autocomplete="off"
+                            />
+                            <span class="help" data-i18n="options_help_baseurl"
+                                >Beispiel: https://dns.example.com oder
+                                http://10.10.0.2:5380</span
+                            >
+                        </label>
+                        <label class="field">
+                            <span class="label" data-i18n="options_label_apikey"
+                                >API Key</span
+                            >
+                            <input
+                                type="password"
+                                class="serverKey"
+                                autocomplete="off"
+                            />
+                            <span class="help" data-i18n="options_help_apikey"
+                                >Wird lokal im Browser gespeichert
+                                (chrome.storage.local).</span
+                            >
+                        </label>
+                        <button
+                            type="button"
+                            class="removeServer"
+                            data-i18n="options_remove_server"
+                        >
+                            Server entfernen
+                        </button>
+                    </fieldset>
+                </template>
             </section>
 
             <section class="card">
@@ -423,7 +456,7 @@
                     <button id="save" data-i18n="options_save">
                         Speichern
                     </button>
-                    <p id="status" class="status"></p>
+                    <p id="status" class="status" role="status"></p>
                 </div>
             </section>
 

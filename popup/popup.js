@@ -10,6 +10,8 @@ const refreshAllBtn = document.getElementById("refreshAll");
 const toggleSinceLoad = document.getElementById("toggleSinceLoad");
 const toggleOnlyHits = document.getElementById("toggleOnlyHits");
 
+const serverNotice = document.getElementById("serverNotice");
+const actionNotice = document.getElementById("actionNotice");
 const overdueNotice = document.getElementById("overdueNotice");
 const pageStatus = document.getElementById("pageStatus");
 const pageBlockedList = document.getElementById("pageBlockedList");
@@ -27,6 +29,36 @@ const t = (key, subs) => {
 // Fehler aus dem Service Worker tragen, wenn möglich, einen Übersetzungsschlüssel.
 function errorText(res) {
   return res.errorKey ? t(res.errorKey, res.errorArgs) : res.error;
+}
+
+function showNotice(el, lines) {
+  el.textContent = lines.join("\n");
+  el.hidden = lines.length === 0;
+}
+
+// Ausgefallene Server aus Status- und Listenabfrage, ohne Wiederholungen.
+const failuresBySource = { status: [], list: [] };
+function showServerFailures(source, failures = []) {
+  failuresBySource[source] = failures;
+  const lines = [...failuresBySource.status, ...failuresBySource.list].map((f) =>
+    t("popup_server_failed", [f.server, errorText(f)]),
+  );
+  showNotice(serverNotice, [...new Set(lines)]);
+}
+
+// Führt eine Aktion auf allen Servern aus und meldet, wo sie nicht angekommen ist.
+async function runAction(action, extra) {
+  const res = await send(action, extra);
+  const failures = res?.failures || [];
+  if (failures.length > 0) {
+    showNotice(
+      actionNotice,
+      failures.map((f) => t("popup_action_failed", [f.server, errorText(f)])),
+    );
+  } else {
+    showNotice(actionNotice, res?.error ? [errorText(res)] : []);
+  }
+  return !!res?.ok;
 }
 
 const THEME_CYCLE = ["light", "gray", "dark"];
@@ -271,32 +303,46 @@ async function loadUiToggles() {
 async function refreshStatus() {
   const res = await send("status");
 
-  const overdue = res?.overdue || [];
-  overdueNotice.hidden = overdue.length === 0;
-  overdueNotice.textContent = overdue.length
-    ? t("popup_temp_allow_overdue", [overdue.join(", ")])
-    : "";
+  showNotice(
+    overdueNotice,
+    res?.overdue?.length
+      ? [
+          t("popup_temp_allow_overdue", [
+            res.overdue
+              .map(({ domain, server }) => (server ? `${domain} (${server})` : domain))
+              .join(", "),
+          ]),
+        ]
+      : [],
+  );
 
+  state.classList.remove("status-on", "status-off", "status-partial");
   if (res?.error) {
-    state.classList.remove("status-on", "status-off");
+    // Bei einem einzigen Server genügt die Meldung in der Statuszeile.
+    showServerFailures("status", res.failures?.length > 1 ? res.failures : []);
     state.textContent = errorText(res);
     toggle.style.display = "none";
     return;
   }
+  showServerFailures("status", res.failures);
 
   const enabled = !!res.enableBlocking;
-  state.classList.toggle("status-on", enabled);
-  state.classList.toggle("status-off", !enabled);
-
-  // Visualisiert den Status mit einem Emoji (Fallback ist weiterhin lesbarer Text).
-  const emoji = enabled ? "✅" : "⛔";
-  state.textContent = `${emoji} ${enabled ? t("popup_state_on") : t("popup_state_off")}`;
+  const partial = res.offOnlyOn.length > 0;
+  if (partial) {
+    state.classList.add("status-partial");
+    state.textContent = `⚠️ ${t("popup_state_partial", [res.offOnlyOn.join(", ")])}`;
+  } else {
+    state.classList.add(enabled ? "status-on" : "status-off");
+    // Visualisiert den Status mit einem Emoji (Fallback ist weiterhin lesbarer Text).
+    const emoji = enabled ? "✅" : "⛔";
+    state.textContent = `${emoji} ${enabled ? t("popup_state_on") : t("popup_state_off")}`;
+  }
 
   toggle.textContent = enabled ? t("popup_btn_disable") : t("popup_btn_enable");
   toggle.style.display = "inline-block";
 
   toggle.onclick = async () => {
-    await send(enabled ? "disable" : "enable");
+    await runAction(enabled ? "disable" : "enable");
     await refreshStatus();
     await refreshAll();
   };
@@ -315,7 +361,7 @@ async function startCustomTimer() {
   if (!minutes) return;
 
   await storageSet({ [LAST_MINUTES_KEY]: minutes });
-  await send("tempDisable", { minutes });
+  await runAction("tempDisable", { minutes });
   await refreshStatus();
 }
 
@@ -369,8 +415,7 @@ function renderList(
   container,
   items,
   pageHost,
-  allowedMap,
-  tempAllowedMap,
+  { allowed = {}, partlyAllowed = {}, tempAllowed = {} },
   typesByDomain,
   { onAllow, onRemoveAllow, onTempAllow },
 ) {
@@ -435,19 +480,27 @@ function renderList(
     const btnWrap = document.createElement("div");
     btnWrap.className = "btnRow";
 
-    const isAllowed = !!allowedMap?.[normalizeDomain(it.domain)];
+    const isAllowed = !!allowed[normalizeDomain(it.domain)];
+    const allowedOn = partlyAllowed[normalizeDomain(it.domain)];
     if (isAllowed) row.classList.add("allowed");
 
-    const tempUntil = tempAllowedMap?.[normalizeDomain(it.domain)];
-    if (isAllowed && tempUntil) {
+    const tempUntil = tempAllowed[normalizeDomain(it.domain)];
+    if ((isAllowed || allowedOn) && tempUntil) {
       const tag = document.createElement("span");
       tag.className = "tag allowed temp";
       tag.textContent = t("tag_temp_until", [fmtTime(tempUntil)]);
       count.appendChild(tag);
     }
 
+    if (allowedOn) {
+      const tag = document.createElement("span");
+      tag.className = "tag allowed partial";
+      tag.textContent = t("tag_allowed_on", [allowedOn.join(", ")]);
+      count.appendChild(tag);
+    }
+
     // Eine temporäre Freigabe kann entfernt oder dauerhaft übernommen werden.
-    if (isAllowed) {
+    if (isAllowed || allowedOn) {
       const btnRemove = document.createElement("button");
       btnRemove.className = "actionBtn";
       btnRemove.textContent = t("btn_remove_allow");
@@ -482,20 +535,15 @@ function renderList(
 async function refreshAll() {
   pageStatus.textContent = "";
 
-  async function doDomainAction(action, domain, extra = {}) {
-    pageStatus.textContent = "";
-    try {
-      const res = await send(action, { domain, ...extra });
-      if (res?.error) {
-        pageStatus.textContent = t("popup_error_prefix", [errorText(res)]);
-        return false;
-      }
-      return true;
-    } catch (e) {
-      pageStatus.textContent = t("popup_error_prefix", [e?.message || e]);
-      return false;
-    }
-  }
+  const act = (action) => async (domain) => {
+    await runAction(action, { domain });
+    await refreshAll();
+  };
+  const actions = {
+    onAllow: act("allowDomain"),
+    onRemoveAllow: act("removeAllowDomain"),
+    onTempAllow: act("tempAllowDomain"),
+  };
 
   const tab = await getActiveTab();
   if (!tab || isRestrictedUrl(tab.url)) {
@@ -542,6 +590,13 @@ async function refreshAll() {
   } catch (e) {
     blockedRes = { error: e?.message || t("popup_generic_error") };
   }
+
+  showServerFailures(
+    "list",
+    blockedRes.error && !(blockedRes.failures?.length > 1)
+      ? []
+      : blockedRes.failures,
+  );
 
   if (blockedRes?.error) {
     pageStatus.textContent = t("popup_error_prefix", [errorText(blockedRes)]);
@@ -601,48 +656,22 @@ async function refreshAll() {
 
   // Fragt den Allow-Status für alle gefundenen Domains in einem Batch-Aufruf ab.
   const domainsForCheck = Array.from(new Set(allItems.map((x) => x.domain)));
-  const allowStatusRes = await send("allowedStatusBatch", {
+  const allowStatus = await send("allowedStatusBatch", {
     domains: domainsForCheck,
   });
-  const allowedMap = allowStatusRes?.allowed || {};
-  const tempAllowedMap = allowStatusRes?.tempAllowed || {};
 
+  const pageHost = pageTabHost || snapshot.pageHost;
   renderList(
     pageBlockedList,
     pageRelevant,
-    pageTabHost || snapshot.pageHost,
-    allowedMap,
-    tempAllowedMap,
+    pageHost,
+    allowStatus,
     typesByDomain,
-    {
-      onAllow: (d) =>
-        doDomainAction("allowDomain", d).then((ok) => ok && refreshAll()),
-      onRemoveAllow: (d) =>
-        doDomainAction("removeAllowDomain", d).then((ok) => ok && refreshAll()),
-      onTempAllow: (d) =>
-        doDomainAction("tempAllowDomain", d).then((ok) => ok && refreshAll()),
-    },
+    actions,
   );
 
   if (!toggleOnlyHits.checked) {
-    renderList(
-      blockedList,
-      allItems,
-      pageTabHost || snapshot.pageHost,
-      allowedMap,
-      tempAllowedMap,
-      typesByDomain,
-      {
-        onAllow: (d) =>
-          doDomainAction("allowDomain", d).then((ok) => ok && refreshAll()),
-        onRemoveAllow: (d) =>
-          doDomainAction("removeAllowDomain", d).then(
-            (ok) => ok && refreshAll(),
-          ),
-        onTempAllow: (d) =>
-          doDomainAction("tempAllowDomain", d).then((ok) => ok && refreshAll()),
-      },
-    );
+    renderList(blockedList, allItems, pageHost, allowStatus, typesByDomain, actions);
   } else {
     blockedList.innerHTML = `<div class="empty">${t("popup_hidden_only_hits")}</div>`;
   }

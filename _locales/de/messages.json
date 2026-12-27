@@ -107,6 +107,18 @@
   "error_invalid_domain": {
     "message": "Ungültige Domain."
   },
+  "popup_server_failed": {
+    "message": "$1: $2 Einträge dieses Servers fehlen, sein Status ist unbekannt."
+  },
+  "popup_action_failed": {
+    "message": "Nicht übernommen auf $1: $2"
+  },
+  "popup_state_partial": {
+    "message": "Adblocking: AUS auf $1"
+  },
+  "tag_allowed_on": {
+    "message": "erlaubt auf $1"
+  },
   "btn_allow": {
     "message": "Allow"
   },
@@ -214,6 +226,33 @@
   },
   "options_card_connection_title": {
     "message": "Verbindung"
+  },
+  "options_servers_note": {
+    "message": "Gibt es in deinem Netzwerk mehrere Technitium-Server, füge alle hinzu. Die Extension fasst ihre Query Logs zusammen und wendet jede Änderung auf allen an."
+  },
+  "options_add_server": {
+    "message": "Server hinzufügen"
+  },
+  "options_remove_server": {
+    "message": "Server entfernen"
+  },
+  "options_label_server_name": {
+    "message": "Name (optional)"
+  },
+  "options_placeholder_server_name": {
+    "message": "z. B. Primär"
+  },
+  "options_error_url": {
+    "message": "„$1“ ist keine gültige URL. Sie muss mit http:// oder https:// beginnen."
+  },
+  "options_error_apikey": {
+    "message": "Der API Key für „$1“ fehlt."
+  },
+  "options_error_duplicate": {
+    "message": "„$1“ ist mehrfach eingetragen."
+  },
+  "options_confirm_leftover": {
+    "message": "Diese temporären Freigaben konnten nicht entfernt werden: $1. Wenn du fortfährst, bleiben sie auf dem Server erlaubt, bis du sie dort entfernst. Fortfahren?"
   },
   "options_label_baseurl": {
     "message": "Technitium URL"

@@ -23,6 +23,8 @@ async function startMockTechnitium() {
     probes: [], // hostnames looked up to detect them
     logEntries: [],
     token: "token",
+    loggerClass: "QueryLogsSqlite.App",
+    hanging: false,
     acceptsHeader: true, // false: like Technitium before version 15
     requests: [], // { path, params, header }
     failing: new Map(), // API path -> "down" (HTTP 500) | "denied" (API error)
@@ -46,6 +48,9 @@ async function startMockTechnitium() {
   }
 
   function queryLogs(p) {
+    if (p.get("classPath") !== mock.loggerClass) {
+      throw new Error("DNS application was not found.");
+    }
     const qname = p.get("qname");
     if (qname?.startsWith("tac-probe-")) {
       if (!mock.probes.includes(qname)) mock.probes.push(qname);
@@ -104,7 +109,7 @@ async function startMockTechnitium() {
       apps: [
         {
           name: "Query Logs (Sqlite)",
-          dnsApps: [{ classPath: "QueryLogsSqlite.App", isQueryLogger: true }],
+          dnsApps: [{ classPath: mock.loggerClass, isQueryLogger: true }],
         },
       ],
     }),
@@ -123,6 +128,11 @@ async function startMockTechnitium() {
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
+    if (mock.hanging) return; // accepts the connection, never answers
+    if (req.method === "HEAD") {
+      res.end(); // reachability check
+      return;
+    }
     if (url.pathname === "/page") {
       res.setHeader("content-type", "text/html");
       res.end("<h1>Test page</h1>");

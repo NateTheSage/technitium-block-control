@@ -286,6 +286,15 @@ select {
     margin: 14px 0;
 }
 
+/* ===== Servers ===== */
+
+.server {
+    margin: 14px 0;
+    padding: 4px 16px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
 /* ===== Actions ===== */
 
 .actions {
@@ -312,6 +321,10 @@ button:hover {
 .status {
     font-size: 13px;
     color: #2a7a2a;
+}
+
+.status.error {
+    color: #d92d20;
 }
 
 /* ===== Footer ===== */
