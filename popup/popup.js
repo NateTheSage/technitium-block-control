@@ -12,6 +12,7 @@ const toggleOnlyHits = document.getElementById("toggleOnlyHits");
 
 const serverNotice = document.getElementById("serverNotice");
 const actionNotice = document.getElementById("actionNotice");
+const syncNotice = document.getElementById("syncNotice");
 const overdueNotice = document.getElementById("overdueNotice");
 const pageStatus = document.getElementById("pageStatus");
 const pageBlockedList = document.getElementById("pageBlockedList");
@@ -50,6 +51,7 @@ function showServerFailures(source, failures = []) {
 async function runAction(action, extra) {
   const res = await send(action, extra);
   const failures = res?.failures || [];
+  showNotice(syncNotice, res?.syncing ? [t("popup_cluster_syncing")] : []);
   if (failures.length > 0) {
     showNotice(
       actionNotice,

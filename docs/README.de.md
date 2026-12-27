@@ -52,7 +52,9 @@ Nach der Installation muss die Extension mit deinem Technitium Server verbunden 
    * Im Technitium Web-Panel: `Username` → `Create API Token`.
    * Token/User mit ausreichenden Rechten für Settings, Logs und Allowlist erstellen.
 4. **Mehrere Server im selben Netzwerk?** Klicke für jeden auf **Server hinzufügen**. Die Extension behandelt sie wie einen: Sie fasst ihre Query Logs zusammen und wendet jede Änderung auf allen an. Ist ein Server nicht erreichbar, funktionieren die übrigen weiter und das Popup weist darauf hin.
-5. Speichern.
+   * **Cluster:** Ein Server genügt, die übrigen werden automatisch gefunden. Ein zweiter dient als Reserve, falls der erste ausfällt. Freigaben benötigen den Primary; die übrigen Server übernehmen sie in etwa 10 Sekunden.
+5. **Verbindung testen** prüft das API-Token, seine Rechte und ob dein Browser diese Server wirklich für DNS nutzt.
+6. Speichern.
 
 ---
 

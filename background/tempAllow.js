@@ -2,10 +2,14 @@
 // Verwaltet Freigaben: Eine Domain wird zu den "Allowed Zones" aller Server hinzugefügt
 // und bei temporären Freigaben nach Ablauf wieder entfernt.
 //
+// Die Funktionen arbeiten mit `groups` aus network.js: Ein Cluster hat eine gemeinsame
+// Allow-Liste und zählt deshalb wie ein Server.
+//
 // Temporäre Freigaben werden pro Server gemerkt. Ein Eintrag bleibt so lange in
 // chrome.storage.local, bis der Server die Entfernung bestätigt hat.
 // Fehlgeschlagene Versuche werden wiederholt.
 
+import { getNetwork, inSameCluster } from "./network.js";
 import {
   FIRST_SERVER_ID,
   getServers,
@@ -67,18 +71,28 @@ async function saveState(state) {
   }
 }
 
-function remember(state, server, domain, expiresTs) {
-  (state[server.id] ??= {})[domain] = expiresTs;
+function getExpiry(state, group, domain) {
+  for (const id of group.ids) {
+    if (state[id]?.[domain] !== undefined) return state[id][domain];
+  }
+  return undefined;
 }
 
-function forget(state, server, domain) {
-  if (state[server.id]) delete state[server.id][domain];
+function forget(state, group, domain) {
+  for (const id of group.ids) {
+    if (state[id]) delete state[id][domain];
+  }
 }
 
-async function clearCache(server, domain) {
-  try {
-    await deleteCachedZone(server, domain);
-  } catch (_) {}
+function remember(state, group, domain, expiresTs) {
+  forget(state, group, domain);
+  (state[group.id] ??= {})[domain] = expiresTs;
+}
+
+async function clearCache(group, domain) {
+  await Promise.all(
+    group.nodes.map((node) => deleteCachedZone(node, domain).catch(() => {})),
+  );
 }
 
 // Der Server steigt bei genau einer Subzone selbstständig zu dieser ab.
@@ -111,18 +125,19 @@ export async function getTempAllows() {
 }
 
 // Entfernt Freigaben eines Servers, für die `shouldRemove(expiresTs)` gilt.
-async function removeFrom(server, state, shouldRemove) {
-  for (const [domain, ts] of Object.entries(state[server.id] || {})) {
+async function removeFrom(group, state, shouldRemove) {
+  const tickets = group.ids.flatMap((id) => Object.entries(state[id] || {}));
+  for (const [domain, ts] of tickets) {
     if (!shouldRemove(ts)) continue;
     try {
-      await deleteAllowedZone(server, domain);
+      await deleteAllowedZone(group, domain);
     } catch (e) {
       console.warn("[Technitium] Temp allow cleanup failed:", domain, e);
       if (e.rejected) continue;
       break; // Server nicht erreichbar -> weitere Versuche sind jetzt zwecklos.
     }
-    await clearCache(server, domain);
-    forget(state, server, domain);
+    await clearCache(group, domain);
+    forget(state, group, domain);
   }
 }
 
@@ -130,8 +145,10 @@ async function removeFrom(server, state, shouldRemove) {
 export function cleanUpTempAllows() {
   return exclusive(async () => {
     const state = await getState();
-    const servers = await getServers();
-    await Promise.all(servers.map((s) => removeFrom(s, state, isOverdue)));
+    if (Object.values(state).some((d) => Object.values(d).some(isOverdue))) {
+      const { groups } = await getNetwork(await getServers());
+      await Promise.all(groups.map((g) => removeFrom(g, state, isOverdue)));
+    }
     await saveState(state);
   });
 }
@@ -144,13 +161,13 @@ export async function restoreTempAllows() {
   await cleanUpTempAllows();
 }
 
-async function addOnServer(server, state, domain, expiresTs) {
-  const previous = state[server.id]?.[domain];
+async function addToGroup(group, state, domain, expiresTs) {
+  const previous = getExpiry(state, group, domain);
 
   if (previous === undefined) {
     let allowed;
     try {
-      allowed = await isDomainAllowed(server, domain);
+      allowed = await isDomainAllowed(group, domain);
     } catch (e) {
       // Ohne diese Prüfung könnten wir später eine dauerhafte Freigabe löschen.
       if (e.rejected) e.key ??= "error_temp_allow_needs_view";
@@ -160,51 +177,51 @@ async function addOnServer(server, state, domain, expiresTs) {
   }
 
   // Zuerst speichern: Wird der Service Worker unterbrochen, bleibt die Freigabe bekannt.
-  remember(state, server, domain, expiresTs);
+  remember(state, group, domain, expiresTs);
   await saveState(state);
 
   try {
-    await allowZone(server, domain);
+    await allowZone(group, domain);
   } catch (e) {
-    if (previous !== undefined) remember(state, server, domain, previous);
-    else if (e.rejected) forget(state, server, domain);
+    if (previous !== undefined) remember(state, group, domain, previous);
+    else if (e.rejected) forget(state, group, domain);
     // Ohne Antwort ist unklar, ob der Server die Freigabe gesetzt hat -> aufräumen.
-    else remember(state, server, domain, Date.now());
+    else remember(state, group, domain, Date.now());
     await saveState(state);
     throw e;
   }
 
-  await clearCache(server, domain);
+  await clearCache(group, domain);
   return { alreadyAllowed: false };
 }
 
 // Alle folgenden Funktionen liefern das Ergebnis von `onAllServers`.
-export function addTempAllow(servers, domain, minutes) {
+export function addTempAllow(groups, domain, minutes) {
   return exclusive(async () => {
     const state = await getState();
     const expiresTs = Date.now() + minutes * 60 * 1000;
-    return onAllServers(servers, (server) =>
-      addOnServer(server, state, domain, expiresTs),
+    return onAllServers(groups, (group) =>
+      addToGroup(group, state, domain, expiresTs),
     );
   });
 }
 
-export function allowPermanently(servers, domain) {
-  return changeAllow(servers, domain, allowZone);
+export function allowPermanently(groups, domain) {
+  return changeAllow(groups, domain, allowZone);
 }
 
-export function removeAllow(servers, domain) {
-  return changeAllow(servers, domain, deleteAllowedZone);
+export function removeAllow(groups, domain) {
+  return changeAllow(groups, domain, deleteAllowedZone);
 }
 
-function changeAllow(servers, domain, change) {
+function changeAllow(groups, domain, change) {
   return exclusive(async () => {
     const state = await getState();
-    return onAllServers(servers, async (server) => {
-      await change(server, domain);
-      forget(state, server, domain);
+    return onAllServers(groups, async (group) => {
+      await change(group, domain);
+      forget(state, group, domain);
       await saveState(state);
-      await clearCache(server, domain);
+      await clearCache(group, domain);
     });
   });
 }
@@ -218,9 +235,22 @@ export function replaceServers(servers, force) {
     const removed = (await getServers()).filter(
       (old) => !servers.some((s) => s.id === old.id && s.baseUrl === old.baseUrl),
     );
-    await Promise.all(removed.map((s) => removeFrom(s, state, () => true)));
+    // Bleibt ein anderer Server desselben Clusters eingetragen, führt dieser sie weiter.
+    const heirs = new Map();
+    const ended = [];
+    for (const old of removed) {
+      const same = await Promise.all(servers.map((s) => inSameCluster(old, s)));
+      const heir = servers[same.indexOf(true)];
+      if (heir) heirs.set(old.id, heir.id);
+      else ended.push(old);
+    }
+    await Promise.all(
+      ended.map((s) =>
+        removeFrom({ ...s, ids: [s.id], nodes: [s] }, state, () => true),
+      ),
+    );
 
-    const leftover = removed.flatMap((s) =>
+    const leftover = ended.flatMap((s) =>
       Object.keys(state[s.id] || {}).map((domain) => ({
         domain,
         server: serverName(s),
@@ -228,7 +258,12 @@ export function replaceServers(servers, force) {
     );
     const save = leftover.length === 0 || force;
     if (save) {
-      for (const { id } of removed) delete state[id];
+      for (const { id } of ended) delete state[id];
+      for (const [from, to] of heirs) {
+        const domains = state[from];
+        delete state[from];
+        if (domains) state[to] = { ...domains, ...state[to] };
+      }
       await setServers(servers);
     }
     await saveState(state);

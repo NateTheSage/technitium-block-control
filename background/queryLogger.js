@@ -5,7 +5,7 @@ import { localizedError } from "./errors.js";
 import { listApps } from "./technitiumApi.js";
 
 // Pro Server und nur bis zum Schließen des Browsers gemerkt.
-const cacheKey = (server) => `queryLogger:${server.baseUrl}`;
+const cacheKey = (server) => `queryLogger:${server.baseUrl} ${server.node || ""}`;
 
 async function detect(server) {
   const { response } = await listApps(server);

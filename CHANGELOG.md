@@ -7,6 +7,8 @@ The format is based on **Keep a Changelog**, and this project follows **Semantic
 ## [Unreleased]
 ### Added
 - Support for several Technitium servers in the same network. Their query logs are combined, and every change applies to all of them. If a server is unreachable, the others keep working and the popup names it.
+- Support for Technitium clusters. One server in the settings is enough: the others are found automatically. Independent servers and clusters can be combined.
+- **Test connection** in the settings checks the API token, its permissions, and whether the browser uses these servers for DNS.
 - The popup shows when blocking or an allow entry differs between servers.
 - Failed actions, such as switching blocking off, are now reported in the popup.
 

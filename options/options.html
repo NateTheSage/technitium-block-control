@@ -308,9 +308,15 @@
                 </p>
 
                 <div id="servers"></div>
-                <button type="button" id="addServer" data-i18n="options_add_server">
-                    Server hinzufügen
-                </button>
+                <div class="actions">
+                    <button type="button" id="addServer" data-i18n="options_add_server">
+                        Server hinzufügen
+                    </button>
+                    <button type="button" id="test" data-i18n="options_test">
+                        Verbindung testen
+                    </button>
+                </div>
+                <ul id="testResults" role="status"></ul>
 
                 <template id="serverTemplate">
                     <fieldset class="server">

@@ -157,6 +157,72 @@ saveButton.addEventListener("click", async () => {
   }
 });
 
+// ===== Verbindungstest =====
+
+const testResults = document.getElementById("testResults");
+
+function errorText(res) {
+  return (res.errorKey && t(res.errorKey, res.errorArgs)) || res.error;
+}
+
+function describeTest(result) {
+  const { name, version, cluster, missing, error } = result;
+  if (error) return [[false, `${name}: ${errorText(result)}`]];
+
+  const lines = [[true, t("options_test_ok", [name, version || "?"])]];
+  if (missing.length) {
+    lines.push([false, t("options_test_missing", [name, missing.join(", ")])]);
+  }
+  if (cluster) {
+    const nodes = cluster.nodes.map((n) => n.name).join(", ");
+    lines.push([true, t("options_test_cluster", [cluster.domain, nodes])]);
+    for (const node of cluster.nodes.filter((n) => !n.reachable)) {
+      lines.push([false, t("options_test_node_down", [node.name])]);
+    }
+  }
+  return lines;
+}
+
+function describeDevice(device) {
+  if (!device) return [];
+  if (device.ips) return [[true, t("options_test_device_ok", [device.ips.join(", ")])]];
+  const text =
+    device.errorKey === "error_client_ip"
+      ? t("options_test_device_missing")
+      : errorText(device);
+  return [[false, text]];
+}
+
+function showTest(lines) {
+  // Server desselben Clusters liefern dieselben Zeilen.
+  const texts = new Set(lines.map(([ok, text]) => `${ok ? "✅" : "⚠️"} ${text}`));
+  testResults.replaceChildren(
+    ...[...texts].map((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      return li;
+    }),
+  );
+}
+
+// Prüft die Eingaben, ohne sie zu speichern.
+const testButton = document.getElementById("test");
+testButton.addEventListener("click", async () => {
+  testButton.disabled = true;
+  testResults.textContent = t("options_test_running");
+  try {
+    const servers = readServers();
+    if (!servers.length) throw new Error(t("error_not_configured"));
+    const res = await chrome.runtime.sendMessage({ action: "testServers", servers });
+    if (res.error) throw new Error(res.error);
+    showTest([...res.servers.flatMap(describeTest), ...describeDevice(res.device)]);
+  } catch (e) {
+    showTest([[false, e.message]]);
+  } finally {
+    testButton.disabled = false;
+  }
+});
+
 document.getElementById("addServer").addEventListener("click", () => {
   addServer().querySelector("input").focus();
 });

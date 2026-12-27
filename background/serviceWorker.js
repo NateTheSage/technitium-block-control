@@ -13,13 +13,10 @@ import {
 } from "./blockedLog.js";
 import { getClientIps } from "./clientIps.js";
 import { errorResponse, localizedError } from "./errors.js";
+import { testServers } from "./connectionTest.js";
+import { getNetwork } from "./network.js";
 import { withQueryLogger } from "./queryLogger.js";
-import {
-  describeFailures,
-  onAllServers,
-  requireServers,
-  serverName,
-} from "./servers.js";
+import { describeFailures, onAllServers, requireServers } from "./servers.js";
 import {
   addTempAllow,
   allowPermanently,
@@ -99,12 +96,13 @@ async function areDomainsAllowed(server, domains) {
 
 // Liefert { allowed, partlyAllowed, tempAllowed }. `allowed` gilt nur, wenn die Domain auf
 // allen erreichbaren Servern erlaubt ist, sonst nennt `partlyAllowed` die Server.
-async function allowedStatusBatch(servers, domains) {
+// Im Cluster zählt der Primary, die übrigen Knoten folgen von selbst.
+async function allowedStatusBatch(groups, domains) {
   const unique = [...new Set(domains.map(normalizeDomain).filter(Boolean))];
 
   let results = [];
   try {
-    ({ results } = await onAllServers(servers, (server) =>
+    ({ results } = await onAllServers(groups, (server) =>
       areDomainsAllowed(server, unique),
     ));
   } catch (e) {
@@ -118,7 +116,7 @@ async function allowedStatusBatch(servers, domains) {
     const on = results.filter(({ value }) => value[domain]);
     allowed[domain] = on.length > 0 && on.length === results.length;
     if (on.length > 0 && !allowed[domain]) {
-      partlyAllowed[domain] = on.map(({ server }) => serverName(server));
+      partlyAllowed[domain] = on.map(({ server }) => server.name);
     }
   }
 
@@ -127,8 +125,8 @@ async function allowedStatusBatch(servers, domains) {
 }
 
 async function getStatus() {
-  const servers = await requireServers();
-  const { results, failures } = await onAllServers(servers, async (server) => {
+  const { nodes } = await getNetwork(await requireServers(), { refresh: true });
+  const { results, failures } = await onAllServers(nodes, async (server) => {
     const { response } = await getDnsSettings(server);
     // Der Server liefert das Ende einer Pause, egal wo sie gestartet wurde.
     const tempUntil = Date.parse(response?.temporaryDisableBlockingTill);
@@ -145,7 +143,7 @@ async function getStatus() {
     enableBlocking: off.length === 0,
     offOnlyOn:
       off.length < results.length
-        ? off.map(({ server }) => serverName(server))
+        ? off.map(({ server }) => server.name)
         : [],
     tempUntil: ends.length > 0 && ends.every(Boolean) ? Math.max(...ends) : null,
     failures: describeFailures(failures),
@@ -153,8 +151,8 @@ async function getStatus() {
 }
 
 // Fragt alle Server ab und fasst die Einträge zusammen.
-async function findBlocked(servers, query) {
-  const { results, failures } = await onAllServers(servers, (server) =>
+async function findBlocked(nodes, query) {
+  const { results, failures } = await onAllServers(nodes, (server) =>
     withQueryLogger(server, (app) => queryBlocked(server, { ...query, app })),
   );
   return {
@@ -190,24 +188,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
 
-      const servers = await requireServers();
+      if (msg.action === "testServers") {
+        sendResponse({ ok: true, ...(await testServers(msg.servers)) });
+        return;
+      }
+
+      const { nodes, groups } = await getNetwork(await requireServers());
+      // Im Cluster gelten Freigaben auf den übrigen Knoten erst nach einigen Sekunden.
+      const respondAllow = (res, extra) =>
+        respond(res, {
+          syncing: res.results.some(({ server }) => server.nodes.length > 1),
+          ...extra,
+        });
       const respond = ({ failures }, extra) =>
         sendResponse({ ok: true, failures: describeFailures(failures), ...extra });
 
       if (msg.action === "enable") {
-        respond(await onAllServers(servers, (s) => setEnableBlocking(s, true)));
+        respond(await onAllServers(nodes, (s) => setEnableBlocking(s, true)));
         return;
       }
 
       if (msg.action === "disable") {
-        respond(await onAllServers(servers, (s) => setEnableBlocking(s, false)));
+        respond(await onAllServers(nodes, (s) => setEnableBlocking(s, false)));
         return;
       }
 
       if (msg.action === "tempDisable") {
         const minutes = Math.max(1, Math.floor(msg.minutes || 5));
         respond(
-          await onAllServers(servers, (s) => temporaryDisableBlocking(s, minutes)),
+          await onAllServers(nodes, (s) => temporaryDisableBlocking(s, minutes)),
         );
         return;
       }
@@ -215,8 +224,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ===== Liste der geblockten Domains abrufen =====
       if (msg.action === "blockedList") {
         // Nur Anfragen dieses Geräts anzeigen, nicht die des ganzen Netzwerks.
-        const res = await findBlocked(servers, {
-          clientIps: await getClientIps(servers),
+        const res = await findBlocked(nodes, {
+          clientIps: await getClientIps(nodes),
           ...(await getLogWindow(msg)),
         });
         sendResponse({ ok: true, ...res });
@@ -233,7 +242,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         // Bewusst ohne Client-IP-Filter: robuste Fallback-Abfrage für die aktuelle Seite,
         // auch wenn der DNS-Server das Gerät unter einer anderen Adresse protokolliert.
-        const { items } = await findBlocked(servers, {
+        const { items } = await findBlocked(nodes, {
           qname: domain,
           ...(await getLogWindow(msg)),
         });
@@ -246,7 +255,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const domain = normalizeDomain(msg.domain);
         if (!domain) throw invalidDomain();
 
-        respond(await allowPermanently(servers, domain));
+        respondAllow(await allowPermanently(groups, domain));
         return;
       }
 
@@ -255,7 +264,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const domain = normalizeDomain(msg.domain);
         if (!domain) throw invalidDomain();
 
-        respond(await removeAllow(servers, domain));
+        respondAllow(await removeAllow(groups, domain));
         return;
       }
 
@@ -270,8 +279,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         );
         const minutes = Math.max(1, Math.floor(msg.minutes || minutesDefault));
 
-        const res = await addTempAllow(servers, domain, minutes);
-        respond(res, {
+        const res = await addTempAllow(groups, domain, minutes);
+        respondAllow(res, {
           alreadyAllowed: res.results.every(({ value }) => value.alreadyAllowed),
         });
         return;
@@ -280,7 +289,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ===== Batch-Prüfung des Allow-Status =====
       if (msg.action === "allowedStatusBatch") {
         const domains = Array.isArray(msg.domains) ? msg.domains : [];
-        const res = await allowedStatusBatch(servers, domains);
+        const res = await allowedStatusBatch(groups, domains);
         sendResponse({ ok: true, ...res });
         return;
       }

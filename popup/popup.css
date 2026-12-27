@@ -191,6 +191,12 @@ h1 {
     white-space: pre-line;
 }
 
+.notice.info {
+    border-color: var(--border);
+    background: transparent;
+    color: var(--muted);
+}
+
 .section {
     margin-top: 12px;
     border-top: 1px solid var(--border);

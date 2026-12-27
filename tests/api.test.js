@@ -19,10 +19,11 @@ test("servers before version 15 get the token in the URL", async (t) => {
   ext.server.acceptsHeader = false;
   await ext.send({ action: "disable" });
   assert.equal(ext.server.blocking, false);
-  assert.equal(ext.server.requests.length, 2);
+  const withHeader = () => ext.server.requests.filter((r) => r.header).length;
+  const before = withHeader();
   await ext.send({ action: "enable" });
   assert.equal(ext.server.blocking, true);
-  assert.equal(ext.server.requests.length, 3, "remembered after the first request");
+  assert.equal(withHeader(), before, "remembered after the first request");
 });
 
 for (const [uiLanguage, notReachable, invalid] of [

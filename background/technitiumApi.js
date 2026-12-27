@@ -1,6 +1,7 @@
 // background/technitiumApi.js
 // Dieses Modul kapselt alle API-Anfragen an einen Technitium DNS Server.
-// Jede Funktion erhält als erstes Argument den Server ({ baseUrl, apiKey }).
+// Jede Funktion erhält als erstes Argument den Server ({ baseUrl, apiKey, node }).
+// Ist `node` gesetzt, leitet der Server die Anfrage an diesen Knoten seines Clusters weiter.
 
 import { localizedError } from "./errors.js";
 
@@ -10,29 +11,29 @@ const REQUEST_TIMEOUT_MS = 25 * 1000;
 // Ein ausgeschalteter Server antwortet oft gar nicht. Damit er die übrigen nicht aufhält,
 // prüfen wir vorab kurz, ob er überhaupt reagiert.
 const PING_TIMEOUT_MS = 3 * 1000;
-const PING_TTL_MS = 10 * 1000;
-const pings = new Map(); // baseUrl -> { result: Promise<Error|null>, validUntil }
+const PING_OK_TTL_MS = 2 * 1000;
+const PING_FAILED_TTL_MS = 10 * 1000;
+const pings = new Map(); // baseUrl, bei Cluster-Knoten mit Name -> { result: Promise<Error|null>, validUntil }
 
 function unreachable(detail) {
   return localizedError("error_unreachable", `Technitium is not reachable: ${detail}`);
 }
 
-async function assertReachable(baseUrl) {
-  let ping = pings.get(baseUrl);
+async function assertReachable(key, sendPing) {
+  let ping = pings.get(key);
   if (!ping || ping.validUntil < Date.now()) {
     ping = { validUntil: Infinity };
-    pings.set(baseUrl, ping);
-    ping.result = fetch(`${baseUrl}/`, {
-      method: "HEAD",
-      signal: AbortSignal.timeout(PING_TIMEOUT_MS),
-    }).then(
+    pings.set(key, ping);
+    const start = Date.now();
+    ping.result = sendPing(AbortSignal.timeout(PING_TIMEOUT_MS)).then(
       () => {
-        ping.validUntil = Date.now() + PING_TTL_MS;
+        ping.validUntil = Date.now() + PING_OK_TTL_MS;
         return null;
       },
       (e) => {
-        // Nur Zeitüberschreitungen merken; ein sofortiger Fehler hält niemanden auf.
-        ping.validUntil = e.name === "TimeoutError" ? Date.now() + PING_TTL_MS : 0;
+        // Nur langsame Fehler merken; ein sofortiger hält niemanden auf.
+        const slow = Date.now() - start > PING_TIMEOUT_MS / 2;
+        ping.validUntil = slow ? Date.now() + PING_FAILED_TTL_MS : 0;
         return e;
       },
     );
@@ -51,12 +52,12 @@ function tokenMissing(data) {
   );
 }
 
-async function fetchJson(url, headers) {
+async function fetchJson(url, { headers, signal } = {}) {
   let response;
   try {
     response = await fetch(url, {
       headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: signal || AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (e) {
     throw unreachable(e.message);
@@ -75,32 +76,70 @@ async function fetchJson(url, headers) {
   }
 }
 
-async function technitiumRequest({ baseUrl, apiKey }, path) {
-  const cleanBaseUrl = String(baseUrl).replace(/\/$/, "");
-  const url = `${cleanBaseUrl}/api${path}`;
-  const separator = path.includes("?") ? "&" : "?";
-  const urlWithToken = `${url}${separator}token=${encodeURIComponent(apiKey)}`;
+function withParam(url, name, value) {
+  return `${url}${url.includes("?") ? "&" : "?"}${name}=${encodeURIComponent(value)}`;
+}
 
-  await assertReachable(cleanBaseUrl);
+async function technitiumRequest(server, path, { signal } = {}) {
+  const baseUrl = String(server.baseUrl).replace(/\/$/, "");
+  await assertReachable(baseUrl, (signal) =>
+    fetch(`${baseUrl}/`, { method: "HEAD", signal }),
+  );
+  if (server.node) {
+    // Auf einen ausgefallenen Knoten wartet der weiterleitende Server bis zu 30 Sekunden.
+    await assertReachable(`${baseUrl} ${server.node}`, async (signal) => {
+      try {
+        await sendRequest({ ...server, baseUrl }, "/settings/get", signal);
+      } catch (e) {
+        if (!e.rejected) throw e; // Eine Ablehnung zeigt, dass der Knoten antwortet.
+      }
+    });
+  }
+  return sendRequest({ ...server, baseUrl }, path, signal);
+}
+
+async function sendRequest({ baseUrl, apiKey, node }, path, signal) {
+  let url = `${baseUrl}/api${path}`;
+  if (node) url = withParam(url, "node", node);
 
   let data;
-  if (!urlTokenServers.has(cleanBaseUrl)) {
-    data = await fetchJson(url, { Authorization: `Bearer ${apiKey}` });
-    if (tokenMissing(data)) urlTokenServers.add(cleanBaseUrl);
+  if (!urlTokenServers.has(baseUrl)) {
+    const headers = { Authorization: `Bearer ${apiKey}` };
+    data = await fetchJson(url, { headers, signal });
+    if (tokenMissing(data)) urlTokenServers.add(baseUrl);
   }
-  if (urlTokenServers.has(cleanBaseUrl)) data = await fetchJson(urlWithToken);
+  if (urlTokenServers.has(baseUrl)) {
+    data = await fetchJson(withParam(url, "token", apiKey), { signal });
+  }
 
   if (data.status && data.status !== "ok") {
     // Technitium liefert z.B. { status: "error", errorMessage: "..."}
-    const error =
-      data.status === "invalid-token"
-        ? localizedError("error_invalid_token", "Invalid API token")
-        : new Error(data.errorMessage || "Technitium API error");
+    if (data.status === "invalid-token") {
+      throw Object.assign(
+        localizedError("error_invalid_token", "Invalid API token"),
+        { rejected: true },
+      );
+    }
+    // Stammt der Fehler nicht vom gewünschten Knoten, kam die Weiterleitung nicht durch.
+    if (node && data.server && data.server.toLowerCase() !== node.toLowerCase()) {
+      throw unreachable(data.errorMessage);
+    }
+    const error = new Error(data.errorMessage || "Technitium API error");
     error.rejected = true; // Der Server hat die Anfrage sicher nicht ausgeführt.
     throw error;
   }
 
   return data;
+}
+
+// ===== Sitzung =====
+
+// Liefert Version, Rechte des Tokens und Cluster-Knoten. Benötigt keine besonderen Rechte.
+// GET /api/user/session/get
+export async function getSession(server) {
+  return technitiumRequest(server, `/user/session/get`, {
+    signal: AbortSignal.timeout(5000),
+  });
 }
 
 // ===== Einstellungen / Blockier-Status =====
@@ -115,10 +154,20 @@ export async function getDnsSettings(server) {
 // Setzt `enableBlocking` über den `settings/set`-Endpunkt.
 export async function setEnableBlocking(server, enable) {
   // /api/settings/set?enableBlocking=true|false
-  return technitiumRequest(
-    server,
-    `/settings/set?enableBlocking=${enable ? "true" : "false"}`,
-  );
+  const path = `/settings/set?enableBlocking=${enable ? "true" : "false"}`;
+  if (!server.secondary) return technitiumRequest(server, path);
+
+  // Ein Secondary übernimmt den Wert sofort und meldet ihn dann dem Primary. Ist dieser
+  // ausgefallen, wartet er lange und antwortet mit einem Fehler, obwohl der Wert gilt.
+  try {
+    return await technitiumRequest(server, path, {
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (e) {
+    const settings = await getDnsSettings(server).catch(() => null);
+    if (settings?.response?.enableBlocking !== enable) throw e;
+    return settings;
+  }
 }
 
 // Deaktiviert das Blocking für eine bestimmte Anzahl von Minuten.

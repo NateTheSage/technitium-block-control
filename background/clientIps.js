@@ -28,7 +28,7 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function probe(servers) {
+export async function probeClientIps(servers) {
   const qname = `${PROBE_PREFIX}${crypto.randomUUID()}${PROBE_SUFFIX}`;
   // Toleranz für abweichende Uhren; der Name ist ohnehin einmalig.
   const startIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -79,7 +79,7 @@ export async function getClientIps(servers) {
   const age = Date.now() - cached?.detectedAt;
   if (cached?.ips?.length && age >= 0 && age < CACHE_TTL_MS) return cached.ips;
 
-  running ??= probe(servers)
+  running ??= probeClientIps(servers)
     .then(async (ips) => {
       await chrome.storage.local.set({
         [CACHE_KEY]: { ips, detectedAt: Date.now() },

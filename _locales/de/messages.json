@@ -119,6 +119,9 @@
   "tag_allowed_on": {
     "message": "erlaubt auf $1"
   },
+  "popup_cluster_syncing": {
+    "message": "Die übrigen Server deines Clusters übernehmen die Änderung in etwa 10 Sekunden. Lade die Seite danach neu, falls sich nichts geändert hat."
+  },
   "btn_allow": {
     "message": "Allow"
   },
@@ -228,7 +231,7 @@
     "message": "Verbindung"
   },
   "options_servers_note": {
-    "message": "Gibt es in deinem Netzwerk mehrere Technitium-Server, füge alle hinzu. Die Extension fasst ihre Query Logs zusammen und wendet jede Änderung auf allen an."
+    "message": "Gibt es in deinem Netzwerk mehrere Technitium-Server, füge alle hinzu. Bei einem Cluster genügt ein Server, die übrigen werden automatisch gefunden. Ein zweiter dient als Reserve, falls der erste ausfällt."
   },
   "options_add_server": {
     "message": "Server hinzufügen"
@@ -253,6 +256,30 @@
   },
   "options_confirm_leftover": {
     "message": "Diese temporären Freigaben konnten nicht entfernt werden: $1. Wenn du fortfährst, bleiben sie auf dem Server erlaubt, bis du sie dort entfernst. Fortfahren?"
+  },
+  "options_test": {
+    "message": "Verbindung testen"
+  },
+  "options_test_running": {
+    "message": "Wird getestet…"
+  },
+  "options_test_ok": {
+    "message": "$1: verbunden (Technitium $2)"
+  },
+  "options_test_missing": {
+    "message": "$1: Dem API Key fehlen diese Rechte: $2"
+  },
+  "options_test_cluster": {
+    "message": "Cluster $1 erkannt: $2"
+  },
+  "options_test_node_down": {
+    "message": "$1 ist im Cluster derzeit nicht erreichbar"
+  },
+  "options_test_device_ok": {
+    "message": "Dieser Browser nutzt diese Server für DNS (sichtbar als $1)"
+  },
+  "options_test_device_missing": {
+    "message": "Kein Server hat die DNS-Anfrage dieses Browsers gesehen. Vermutlich nutzt er einen anderen DNS-Server. Prüfe „Sicheres DNS verwenden“ in den Browser-Einstellungen, ein eventuelles VPN und den auf diesem Gerät eingestellten DNS-Server."
   },
   "options_label_baseurl": {
     "message": "Technitium URL"

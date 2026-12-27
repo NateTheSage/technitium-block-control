@@ -295,6 +295,17 @@ select {
     border-radius: 12px;
 }
 
+#testResults {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#testResults li {
+    margin: 6px 0;
+    overflow-wrap: anywhere;
+}
+
 /* ===== Actions ===== */
 
 .actions {

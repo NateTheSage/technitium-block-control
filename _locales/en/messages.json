@@ -119,6 +119,9 @@
   "tag_allowed_on": {
     "message": "allowed on $1"
   },
+  "popup_cluster_syncing": {
+    "message": "Your other cluster servers pick up this change within about 10 seconds. Reload the page after that if nothing has changed."
+  },
   "btn_allow": {
     "message": "Allow"
   },
@@ -228,7 +231,7 @@
     "message": "Connection"
   },
   "options_servers_note": {
-    "message": "If your network has several Technitium servers, add all of them. The extension combines their query logs and applies every change to all of them."
+    "message": "If your network has several Technitium servers, add all of them. For a cluster, one server is enough: the others are found automatically. Add a second one as a backup in case the first is down."
   },
   "options_add_server": {
     "message": "Add server"
@@ -253,6 +256,30 @@
   },
   "options_confirm_leftover": {
     "message": "These temporary allows could not be removed: $1. If you continue, they stay allowed on that server until you remove them there. Continue?"
+  },
+  "options_test": {
+    "message": "Test connection"
+  },
+  "options_test_running": {
+    "message": "Testing…"
+  },
+  "options_test_ok": {
+    "message": "$1: connected (Technitium $2)"
+  },
+  "options_test_missing": {
+    "message": "$1: the API key lacks these permissions: $2"
+  },
+  "options_test_cluster": {
+    "message": "Cluster $1 detected: $2"
+  },
+  "options_test_node_down": {
+    "message": "$1 is currently unreachable within the cluster"
+  },
+  "options_test_device_ok": {
+    "message": "This browser uses these servers for DNS (seen as $1)"
+  },
+  "options_test_device_missing": {
+    "message": "No server saw this browser's DNS lookup. It probably uses a different DNS server. Check \"Use secure DNS\" in the browser settings, any VPN, and the DNS server set on this device."
   },
   "options_label_baseurl": {
     "message": "Technitium URL"
