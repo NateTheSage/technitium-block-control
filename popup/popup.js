@@ -24,6 +24,11 @@ const t = (key, subs) => {
   }
 };
 
+// Fehler aus dem Service Worker tragen, wenn möglich, einen Übersetzungsschlüssel.
+function errorText(res) {
+  return res.errorKey ? t(res.errorKey, res.errorArgs) : res.error;
+}
+
 const THEME_CYCLE = ["light", "gray", "dark"];
 const THEME_ICON = {
   light: "☀",
@@ -274,7 +279,7 @@ async function refreshStatus() {
 
   if (res?.error) {
     state.classList.remove("status-on", "status-off");
-    state.textContent = res.error;
+    state.textContent = errorText(res);
     toggle.style.display = "none";
     return;
   }
@@ -482,9 +487,7 @@ async function refreshAll() {
     try {
       const res = await send(action, { domain, ...extra });
       if (res?.error) {
-        pageStatus.textContent = t("popup_error_prefix", [
-          res.errorKey ? t(res.errorKey) : res.error,
-        ]);
+        pageStatus.textContent = t("popup_error_prefix", [errorText(res)]);
         return false;
       }
       return true;
@@ -541,9 +544,7 @@ async function refreshAll() {
   }
 
   if (blockedRes?.error) {
-    pageStatus.textContent = t("popup_error_prefix", [
-      blockedRes.errorKey ? t(blockedRes.errorKey) : blockedRes.error,
-    ]);
+    pageStatus.textContent = t("popup_error_prefix", [errorText(blockedRes)]);
     pageBlockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
     blockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
     return;
@@ -603,9 +604,7 @@ async function refreshAll() {
   const allowStatusRes = await send("allowedStatusBatch", {
     domains: domainsForCheck,
   });
-  const allowedMap = allowStatusRes?.enabled
-    ? allowStatusRes.allowed || {}
-    : {};
+  const allowedMap = allowStatusRes?.allowed || {};
   const tempAllowedMap = allowStatusRes?.tempAllowed || {};
 
   renderList(

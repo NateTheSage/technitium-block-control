@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on **Keep a Changelog**, and this project follows **Semantic Versioning** where possible.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
 ### Added
 - Automated browser tests against a mock Technitium server, run in GitHub Actions.
 - The popup shows when a temporary allow ends, and offers **Allow** to make it permanent.
@@ -17,6 +17,8 @@ The format is based on **Keep a Changelog**, and this project follows **Semantic
 - Blocked domains are no longer missing from the list when the device makes many other DNS queries.
 - Devices that reach the DNS server over both IPv4 and IPv6 now see the entries of all detected addresses.
 - A changed client IP address is detected after 5 minutes instead of 24 hours.
+- Error messages from the background service now appear in the selected language instead of always in German.
+- The options page no longer claims that blocking is controlled per client. Switching blocking off and allowing domains affect every device that uses the DNS server.
 - Removing an expired temporary allow is now retried until it succeeds. Previously, one failed attempt could leave the domain allowed permanently.
 - Making a temporary allow permanent, or removing it, now cancels its timer.
 - **Temp Allow** no longer removes an allow entry that already existed.
@@ -27,10 +29,11 @@ The format is based on **Keep a Changelog**, and this project follows **Semantic
 ### Changed
 - The Technitium server alone ends a blocking pause; the extension no longer sets its own timer for it.
 - **Temp Allow** now requires the **Allowed: View** permission.
-- Client IP detection looks up a name under `home.arpa`, which Technitium answers itself by default, instead of `example.com`. The lookup no longer leaves your network.
+- Client IP detection looks up a name under `home.arpa`, instead of `example.com`. Technitium 15.3 and newer answer it themselves by default, so the lookup no longer leaves your network.
+- The API token is sent in the `Authorization` header instead of the URL, where it could end up in logs. Technitium versions before 15 only accept it in the URL, so the extension falls back to that for them.
 - API requests time out after 25 seconds.
 
-## [0.3.2] - 2024-05-21
+## [0.3.2] - 2026-03-03
 ### Changed
 - The "Show Allow Status" feature is now permanently enabled to improve user experience. The corresponding option has been removed from the settings page.
 - All source code comments have been translated to German to improve maintainability.

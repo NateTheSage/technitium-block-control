@@ -1,6 +1,8 @@
 // background/technitiumApi.js
 // Dieses Modul kapselt alle API-Anfragen an den Technitium DNS Server.
 
+import { localizedError } from "./errors.js";
+
 // Chrome beendet Service Worker bei Anfragen über 30 Sekunden.
 const REQUEST_TIMEOUT_MS = 25 * 1000;
 
@@ -10,36 +12,68 @@ async function getConfig() {
   });
 }
 
-async function technitiumRequest(path) {
-  const { baseUrl, apiKey } = await getConfig();
+// Technitium vor Version 15 kennt den Authorization-Header nicht und erwartet das Token in der URL.
+// Nur im Speicher gemerkt, damit ein Server-Update von selbst erkannt wird.
+let urlTokenServer = null;
 
-  if (!baseUrl || !apiKey) {
-    throw new Error("Technitium nicht konfiguriert");
-  }
+function tokenMissing(data) {
+  return (
+    data.status === "error" && /parameter 'token' missing/i.test(data.errorMessage)
+  );
+}
 
-  const cleanBaseUrl = String(baseUrl).replace(/\/$/, "");
-  const hasQuery = path.includes("?");
-  const url = `${cleanBaseUrl}/api${path}${hasQuery ? "&" : "?"}token=${encodeURIComponent(apiKey)}`;
+async function fetchJson(url, headers) {
+  const unreachable = (detail) =>
+    localizedError("error_unreachable", `Technitium is not reachable: ${detail}`);
 
   let response;
   try {
     response = await fetch(url, {
-      method: "GET",
+      headers,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-  } catch (err) {
-    throw new Error("Technitium API nicht erreichbar");
+  } catch (e) {
+    throw unreachable(e.message);
   }
 
   if (!response.ok) {
-    throw new Error(`API HTTP Fehler (${response.status})`);
+    throw localizedError("error_http", `HTTP error ${response.status}`, [
+      response.status,
+    ]);
   }
 
-  const data = await response.json();
+  try {
+    return await response.json();
+  } catch (e) {
+    throw unreachable(e.message);
+  }
+}
+
+async function technitiumRequest(path) {
+  const { baseUrl, apiKey } = await getConfig();
+
+  if (!baseUrl || !apiKey) {
+    throw localizedError("error_not_configured", "Technitium is not configured");
+  }
+
+  const cleanBaseUrl = String(baseUrl).replace(/\/$/, "");
+  const url = `${cleanBaseUrl}/api${path}`;
+  const separator = path.includes("?") ? "&" : "?";
+  const urlWithToken = `${url}${separator}token=${encodeURIComponent(apiKey)}`;
+
+  let data;
+  if (urlTokenServer !== cleanBaseUrl) {
+    data = await fetchJson(url, { Authorization: `Bearer ${apiKey}` });
+    if (tokenMissing(data)) urlTokenServer = cleanBaseUrl;
+  }
+  if (urlTokenServer === cleanBaseUrl) data = await fetchJson(urlWithToken);
 
   if (data.status && data.status !== "ok") {
     // Technitium liefert z.B. { status: "error", errorMessage: "..."}
-    const error = new Error(data.errorMessage || "Technitium API Fehler");
+    const error =
+      data.status === "invalid-token"
+        ? localizedError("error_invalid_token", "Invalid API token")
+        : new Error(data.errorMessage || "Technitium API error");
     error.rejected = true; // Der Server hat die Anfrage sicher nicht ausgeführt.
     throw error;
   }
@@ -50,7 +84,7 @@ async function technitiumRequest(path) {
 // ===== Einstellungen / Blockier-Status =====
 
 // Ruft die allgemeinen DNS-Einstellungen ab.
-// GET /api/settings/get?token=...
+// GET /api/settings/get
 export async function getDnsSettings() {
   return technitiumRequest(`/settings/get`);
 }

@@ -1,7 +1,4 @@
 {
-  "app_name": {
-    "message": "Technitium Adblock Control"
-  },
   "popup_doc_title": {
     "message": "Technitium Adblock Control"
   },
@@ -35,9 +32,6 @@
   "popup_start": {
     "message": "Blocking deaktivieren für:"
   },
-  "popup_temp_disable_help": {
-    "message": "Temporär deaktivieren (1–1440 Minuten)"
-  },
   "popup_temp_until": {
     "message": "Temporär aus bis $1 ($2 min)"
   },
@@ -64,9 +58,6 @@
   },
   "popup_page_cannot_analyze": {
     "message": "Diese Seite kann nicht analysiert werden."
-  },
-  "popup_analysis_not_possible": {
-    "message": "Analyse nicht möglich (Browser-Schutz)."
   },
   "popup_error_prefix": {
     "message": "Fehler: $1"
@@ -98,6 +89,24 @@
   "error_client_ip": {
     "message": "Keine DNS-Anfragen dieses Geräts in den Query Logs gefunden. Ist Technitium der DNS-Server dieses Browsers?"
   },
+  "error_not_configured": {
+    "message": "Technitium ist nicht konfiguriert. Trage URL und API-Token in den Optionen ein."
+  },
+  "error_unreachable": {
+    "message": "Technitium-Server nicht erreichbar."
+  },
+  "error_http": {
+    "message": "Der Technitium-Server meldet HTTP-Fehler $1."
+  },
+  "error_invalid_token": {
+    "message": "Das API-Token ist ungültig."
+  },
+  "error_no_query_logger": {
+    "message": "Keine Query-Log-App gefunden. Installiere „Query Logs (Sqlite)“ in Technitium."
+  },
+  "error_invalid_domain": {
+    "message": "Ungültige Domain."
+  },
   "btn_allow": {
     "message": "Allow"
   },
@@ -114,7 +123,7 @@
     "message": "Technitium Adblock Control – Einstellungen"
   },
   "options_subtitle": {
-    "message": "Diese Extension verbindet deinen Browser mit der Technitium DNS Server API, um DNS-Adblocking clientbasiert zu steuern und geblockte Domains komfortabel zu (temporär) erlauben."
+    "message": "Diese Extension verbindet deinen Browser mit deinem Technitium DNS-Server. Sie zeigt, welche Domains für dieses Gerät geblockt wurden, und kann sie dauerhaft oder temporär erlauben. Das Abschalten des Blockings und Freigaben gelten für alle Geräte, die diesen DNS-Server nutzen."
   },
   "options_card_what_title": {
     "message": "Was macht die Extension?"
@@ -165,7 +174,7 @@
     "message": "Allowed (bereits erlaubt)"
   },
   "options_legend_allowed_text": {
-    "message": "Grün markiert + Badge \"Allowed\": diese Domain ist bereits auf der Allowlist. Im Popup erscheint \"Remove Allow\"."
+    "message": "Grün hervorgehoben: Diese Domain steht bereits auf der Allow-Liste. Im Popup erscheint „Remove Allow“. Bei temporären Freigaben wird zusätzlich das Ende angezeigt."
   },
   "options_legend_btn_allow_title": {
     "message": "Allow"
@@ -269,12 +278,6 @@
   "options_help_tempallow": {
     "message": "Wie lange \"Temp Allow\" eine Domain temporär erlaubt."
   },
-  "options_label_showallowstatus": {
-    "message": "Allow-Status im Popup anzeigen"
-  },
-  "options_help_showallowstatus": {
-    "message": "Markiert bereits erlaubte Domains (Badge \"Allowed\") und zeigt \"Remove Allow\" statt \"Allow\"."
-  },
   "options_save": {
     "message": "Speichern"
   },
@@ -283,9 +286,6 @@
   },
   "options_footer_note": {
     "message": "Hinweis: Diese Extension liest keine Seiteninhalte aus. Für den Seiten-Abgleich werden nur die Hostnames von Netzwerk-Ressourcen (Performance-Einträge) im aktuellen Tab genutzt."
-  },
-  "manifest_description": {
-    "message": "Technitium DNS Adblocking steuern und geblockte Domains pro Seite anzeigen."
   },
   "popup_generic_error": {
     "message": "Fehler"

@@ -4,13 +4,15 @@
 // Trick: Wir lösen einen einmaligen Hostnamen auf und suchen ihn anschließend in den Query Logs.
 // Mit IPv4 und IPv6 kann dasselbe Gerät unter mehreren Adressen erscheinen.
 
+import { localizedError } from "./errors.js";
+
 const CACHE_KEY = "clientIps"; // { ips: [ip], detectedAt }
 const CACHE_TTL_MS = 5 * 60 * 1000; // kurz, damit ein Netzwerkwechsel schnell erkannt wird
 const LOG_POLL_MS = 300;
 const LOG_POLL_ATTEMPTS = 10;
 
 // `home.arpa` ist für Heimnetze reserviert (RFC 8375) und wird von Technitium
-// standardmäßig selbst beantwortet, die Anfrage verlässt das Netzwerk also nicht.
+// seit 15.3 standardmäßig selbst beantwortet, die Anfrage verlässt das Netzwerk also nicht.
 const PROBE_PREFIX = "tac-probe-";
 const PROBE_SUFFIX = ".home.arpa";
 
@@ -42,9 +44,10 @@ async function probe(findEntries) {
     found = ips.length > 0;
   }
 
-  const error = new Error("Client-IP konnte nicht ermittelt werden.");
-  error.key = "error_client_ip";
-  throw error;
+  throw localizedError(
+    "error_client_ip",
+    "This device's DNS queries were not found in the query logs",
+  );
 }
 
 let running = null;

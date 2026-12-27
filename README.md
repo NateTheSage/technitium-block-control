@@ -4,7 +4,7 @@ Deutsch: [docs/README.de.md](docs/README.de.md)
 
 > A powerful browser extension for Chrome & Vivaldi to control the blocking feature of the [Technitium DNS Server](https://technitium.com/dns/).
 
-![Version](https://img.shields.io/badge/version-0.3.2-blue.svg) ![Manifest](https://img.shields.io/badge/manifest-V3-success.svg) ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
+![Version](https://img.shields.io/badge/version-0.4.0-blue.svg) ![Manifest](https://img.shields.io/badge/manifest-V3-success.svg) ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
 
 **Technitium Adblock Control (TAC)** connects your browser live to your Technitium DNS server. It lets you control DNS blocking globally, inspect query logs in real time, and allow blocked domains in the context of the currently open webpage.
 
@@ -59,6 +59,7 @@ After installing, connect the extension to your Technitium server:
 
 ## ✅ Requirements / Notes
 
+* **Changes affect the whole network:** switching blocking off and allowing domains applies to every device that uses the DNS server. Only the list of blocked domains is limited to your device.
 * **Query logging must be enabled** (Query Logger DNS App / SQLite query logs).
 * Your client must **use Technitium as DNS**, otherwise no matching log entries will appear.
 * **DNS caching** can reduce fresh log hits. If the popup looks empty, try a hard reload of the page.
@@ -70,7 +71,7 @@ After installing, connect the extension to your Technitium server:
 ### 1) The “Magic IP” trick
 Browser extensions don’t always know which client IP they appear as on the DNS server (VPN/NAT/etc.).
 
-* The extension triggers a DNS lookup for a unique hostname (e.g., `tac-probe-<random>.home.arpa`). `home.arpa` is reserved for home networks and answered by Technitium itself by default, so the lookup stays in your network.
+* The extension triggers a DNS lookup for a unique hostname (e.g., `tac-probe-<random>.home.arpa`). `home.arpa` is reserved for home networks and answered by Technitium itself by default since version 15.3, so the lookup stays in your network. Older versions pass it on like any other DNS query.
 * It then searches the Technitium query logs for that hostname.
 * The detected addresses (`clientIpAddress`, possibly both IPv4 and IPv6) are cached for 5 minutes and used to filter logs for **your** device.
 
@@ -103,8 +104,8 @@ Each `PerformanceResourceTiming` entry includes an `initiatorType` (e.g., `img`,
 
 **Where is data stored?**
 
-- Configuration (Technitium base URL, API token, UI settings, timer state, temp-allow rules) is stored only locally in the browser’s `chrome.storage.local`.
-- **No data** is sent to third parties or external services - only to the Technitium DNS server you configured.
+- Configuration (Technitium base URL, API token, UI settings, temp-allow rules, detected client IP addresses, query logging app) is stored only locally in the browser’s `chrome.storage.local`.
+- **No data** is sent to third parties or external services - only to the Technitium DNS server you configured. The lookup used to detect the client IP address goes to your DNS server like any other DNS query.
 
 **Permissions & access to websites**
 
@@ -116,6 +117,8 @@ Each `PerformanceResourceTiming` entry includes an `initiatorType` (e.g., `img`,
 **Handling of API tokens**
 
 - The API token for your Technitium server is stored only locally in the browser and is used exclusively for calls to the Technitium DNS HTTP API.
+- It is sent in the `Authorization` header. Technitium versions before 15 only accept it in the URL, where it can end up in logs.
+- With an `http://` base URL, the token travels unencrypted. Use `https://` if you don't trust the network in between.
 - It is recommended to use a **dedicated API token** with permissions limited to what is necessary, instead of a general admin token.
 
 **Recommended Technitium API permissions**

@@ -10,6 +10,7 @@ import {
 } from "./technitiumApi.js";
 import { findBlocked, normalizeDomain } from "./blockedLog.js";
 import { getClientIps } from "./clientIps.js";
+import { errorResponse, localizedError } from "./errors.js";
 import {
   addTempAllow,
   allowPermanently,
@@ -63,13 +64,6 @@ async function getOptionNumber(key, defaultValue) {
   return defaultValue;
 }
 
-async function getOptionBool(key, defaultValue = false) {
-  const data = await chrome.storage.local.get(key);
-  const v = data[key];
-  if (typeof v === "boolean") return v;
-  return defaultValue;
-}
-
 async function getCachedQueryLogger() {
   const data = await chrome.storage.local.get(QUERY_LOGGER_CACHE_KEY);
   const q = data[QUERY_LOGGER_CACHE_KEY];
@@ -99,7 +93,7 @@ async function detectQueryLoggerApp() {
     }
   }
 
-  throw new Error("Kein Query Logger DNS App gefunden (apps/list).");
+  throw localizedError("error_no_query_logger", "No query logging app found");
 }
 
 async function findOwnClientIps(app) {
@@ -148,7 +142,11 @@ async function allowedStatusBatch(domains) {
   await Promise.all(workers);
 
   const { active } = await getTempAllows();
-  return { enabled: true, allowed, tempAllowed: active };
+  return { allowed, tempAllowed: active };
+}
+
+function invalidDomain() {
+  return localizedError("error_invalid_domain", "Invalid domain");
 }
 
 // ===== Nachrichten-Listener =====
@@ -162,7 +160,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           settings = (await getDnsSettings()).response || {};
         } catch (e) {
           const { overdue } = await getTempAllows();
-          sendResponse({ error: e.message, overdue });
+          sendResponse({ ...errorResponse(e), overdue });
           return;
         }
 
@@ -238,10 +236,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ===== Domain dauerhaft erlauben =====
       if (msg.action === "allowDomain") {
         const domain = normalizeDomain(msg.domain);
-        if (!domain) {
-          sendResponse({ error: "Ungültige Domain" });
-          return;
-        }
+        if (!domain) throw invalidDomain();
 
         await allowPermanently(domain);
         sendResponse({ ok: true });
@@ -251,10 +246,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ===== Dauerhafte Freigabe entfernen =====
       if (msg.action === "removeAllowDomain") {
         const domain = normalizeDomain(msg.domain);
-        if (!domain) {
-          sendResponse({ error: "Ungültige Domain" });
-          return;
-        }
+        if (!domain) throw invalidDomain();
 
         await removeAllow(domain);
         sendResponse({ ok: true });
@@ -264,10 +256,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // ===== Domain temporär erlauben =====
       if (msg.action === "tempAllowDomain") {
         const domain = normalizeDomain(msg.domain);
-        if (!domain) {
-          sendResponse({ error: "Ungültige Domain" });
-          return;
-        }
+        if (!domain) throw invalidDomain();
 
         const minutesDefault = await getOptionNumber(
           TEMP_ALLOW_MINUTES_KEY,
@@ -288,9 +277,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
 
-      sendResponse({ error: "Unbekannte Aktion" });
+      sendResponse({ error: `Unknown action: ${msg.action}` });
     } catch (e) {
-      sendResponse({ error: e.message || "Fehler", errorKey: e.key });
+      sendResponse(errorResponse(e));
     }
   })();
 

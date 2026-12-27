@@ -4,7 +4,7 @@ Zur englischen README: [../README.md](../README.md)
 
 > Eine leistungsstarke Browser-Extension für Chrome & Vivaldi zur Steuerung der Block-Funktion des [Technitium DNS Servers](https://technitium.com/dns/).
 
-![Version](https://img.shields.io/badge/version-0.3.2-blue.svg) ![Manifest](https://img.shields.io/badge/manifest-V3-success.svg) ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
+![Version](https://img.shields.io/badge/version-0.4.0-blue.svg) ![Manifest](https://img.shields.io/badge/manifest-V3-success.svg) ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
 
 **Technitium Adblock Control (TAC)** verbindet deinen Browser live mit deinem Technitium DNS-Server. Du kannst DNS-Blocking global steuern, Query-Logs in Echtzeit einsehen und geblockte Domains kontextbezogen zur aktuell geöffneten Webseite freigeben (oder Freigaben wieder entfernen).
 
@@ -57,6 +57,7 @@ Nach der Installation muss die Extension mit deinem Technitium Server verbunden 
 
 ## ✅ Voraussetzungen / Hinweise
 
+* **Änderungen gelten für das ganze Netzwerk:** Das Abschalten des Blockings und Freigaben wirken auf alle Geräte, die den DNS-Server nutzen. Nur die Liste der geblockten Domains beschränkt sich auf dein Gerät.
 * **Query Logging muss aktiv sein** (Query Logger DNS App / SQLite Query Logs).
 * Dein Client muss **Technitium als DNS** nutzen, sonst erscheinen keine passenden Log-Einträge.
 * **DNS-Cache** kann „frische“ Log-Treffer reduzieren. Wenn das Popup leer wirkt, hilft oft ein Hard-Reload der Seite.
@@ -69,7 +70,7 @@ Nach der Installation muss die Extension mit deinem Technitium Server verbunden 
 
 Browser-Extensions wissen nicht immer, unter welcher Client-IP sie beim DNS-Server auftauchen (VPN/NAT/etc.).
 
-* Die Extension triggert eine DNS-Auflösung für einen eindeutigen Hostnamen (z. B. `tac-probe-<random>.home.arpa`). `home.arpa` ist für Heimnetze reserviert und wird von Technitium standardmäßig selbst beantwortet, die Anfrage bleibt also in deinem Netzwerk.
+* Die Extension triggert eine DNS-Auflösung für einen eindeutigen Hostnamen (z. B. `tac-probe-<random>.home.arpa`). `home.arpa` ist für Heimnetze reserviert und wird von Technitium seit Version 15.3 standardmäßig selbst beantwortet, die Anfrage bleibt also in deinem Netzwerk. Ältere Versionen leiten sie wie jede andere DNS-Anfrage weiter.
 * Anschließend sucht sie in den Technitium Query Logs nach genau diesem Eintrag.
 * Die gefundenen Adressen (`clientIpAddress`, ggf. IPv4 und IPv6) werden 5 Minuten gecacht und dienen als Filter für **deine** Log-Einträge.
 
@@ -104,8 +105,8 @@ Jeder `PerformanceResourceTiming`-Eintrag enthält einen `initiatorType` (z. B. 
 
 **Wo werden Daten gespeichert?**
 
-- Die Konfiguration (Basis-URL deines Technitium-Servers, API-Token, UI-Einstellungen, Timer-Status, Temp-Allow-Regeln) wird ausschließlich lokal in `chrome.storage.local` des Browsers gespeichert.
-- Es werden **keine Daten** an Dritte oder fremde Server übertragen - nur an den von dir konfigurierten Technitium-DNS-Server.
+- Die Konfiguration (Basis-URL deines Technitium-Servers, API-Token, UI-Einstellungen, Temp-Allow-Regeln, erkannte Client-IP-Adressen, Query-Log-App) wird ausschließlich lokal in `chrome.storage.local` des Browsers gespeichert.
+- Es werden **keine Daten** an Dritte oder fremde Server übertragen - nur an den von dir konfigurierten Technitium-DNS-Server. Die Anfrage zur Erkennung der Client-IP geht wie jede andere DNS-Anfrage an deinen DNS-Server.
 
 **Berechtigungen & Zugriff auf Websites**
 
@@ -117,6 +118,8 @@ Jeder `PerformanceResourceTiming`-Eintrag enthält einen `initiatorType` (z. B. 
 **Umgang mit API-Token**
 
 - Der API-Token für den Technitium-Server wird nur lokal im Browser gespeichert und ausschließlich für Aufrufe zur Technitium DNS HTTP API verwendet.
+- Er wird im `Authorization`-Header gesendet. Technitium-Versionen vor 15 akzeptieren ihn nur in der URL, wo er in Logs landen kann.
+- Bei einer `http://`-Basis-URL wird der Token unverschlüsselt übertragen. Nutze `https://`, wenn du dem Netzwerk dazwischen nicht vertraust.
 - Empfohlen wird die Verwendung eines **dedizierten API-Tokens** mit auf das Nötigste beschränkten Rechten statt eines allgemeinen Admin-Tokens.
 
 **Empfohlene Technitium-API-Berechtigungen**

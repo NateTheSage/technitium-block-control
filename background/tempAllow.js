@@ -119,7 +119,7 @@ export function addTempAllow(domain, minutes) {
         allowed = await isDomainAllowed(domain);
       } catch (e) {
         // Ohne diese Prüfung könnten wir später eine dauerhafte Freigabe löschen.
-        if (e.rejected) e.key = "error_temp_allow_needs_view";
+        if (e.rejected) e.key ??= "error_temp_allow_needs_view";
         throw e;
       }
       if (allowed) return { alreadyAllowed: true };

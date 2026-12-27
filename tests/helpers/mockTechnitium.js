@@ -22,7 +22,9 @@ async function startMockTechnitium() {
     clientIps: [CLIENT_IP], // addresses this device's lookups arrive from
     probes: [], // hostnames looked up to detect them
     logEntries: [],
-    requests: [], // { path, params }
+    token: "token",
+    acceptsHeader: true, // false: like Technitium before version 15
+    requests: [], // { path, params, header }
     failing: new Map(), // API path -> "down" (HTTP 500) | "denied" (API error)
     delays: new Map(), // API path -> ms before the response is sent
   };
@@ -127,7 +129,8 @@ async function startMockTechnitium() {
       return;
     }
 
-    mock.requests.push({ path: url.pathname, params: url.searchParams });
+    const header = req.headers.authorization;
+    mock.requests.push({ path: url.pathname, params: url.searchParams, header });
     const delay = mock.delays.get(url.pathname);
     if (delay) await new Promise((r) => setTimeout(r, delay));
 
@@ -139,10 +142,19 @@ async function startMockTechnitium() {
       return;
     }
     res.setHeader("content-type", "application/json");
+    const token =
+      (mock.acceptsHeader && header?.replace(/^Bearer /, "")) ||
+      url.searchParams.get("token");
     let body;
     try {
+      if (!token && !mock.acceptsHeader) {
+        throw new Error("Parameter 'token' missing.");
+      }
       if (failure === "denied") throw new Error("Access was denied.");
-      body = { status: "ok", response: handler(url.searchParams) };
+      body =
+        token === mock.token
+          ? { status: "ok", response: handler(url.searchParams) }
+          : { status: "invalid-token", errorMessage: "Invalid token." };
     } catch (e) {
       body = { status: "error", errorMessage: e.message };
     }
