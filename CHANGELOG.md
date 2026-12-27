@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 The format is based on **Keep a Changelog**, and this project follows **Semantic Versioning** where possible.
 
+## [Unreleased]
+### Added
+- Automated browser tests against a mock Technitium server, run in GitHub Actions.
+- The popup shows when a temporary allow ends, and offers **Allow** to make it permanent.
+- The popup shows temporary allows that have expired but could not be removed yet.
+
+### Fixed
+- Removing an expired temporary allow is now retried until it succeeds. Previously, one failed attempt could leave the domain allowed permanently.
+- Making a temporary allow permanent, or removing it, now cancels its timer.
+- **Temp Allow** no longer removes an allow entry that already existed.
+- Temporarily allowing several domains at the same time no longer loses some of the timers.
+- A domain is no longer shown as allowed when only one of its subdomains is.
+- Pauses started or changed outside the extension (e.g. in the web console) are shown correctly and no longer cut short.
+
+### Changed
+- The Technitium server alone ends a blocking pause; the extension no longer sets its own timer for it.
+- **Temp Allow** now requires the **Allowed: View** permission.
+- API requests time out after 25 seconds.
+
 ## [0.3.2] - 2024-05-21
 ### Changed
 - The "Show Allow Status" feature is now permanently enabled to improve user experience. The corresponding option has been removed from the settings page.

@@ -10,6 +10,7 @@ const refreshAllBtn = document.getElementById("refreshAll");
 const toggleSinceLoad = document.getElementById("toggleSinceLoad");
 const toggleOnlyHits = document.getElementById("toggleOnlyHits");
 
+const overdueNotice = document.getElementById("overdueNotice");
 const pageStatus = document.getElementById("pageStatus");
 const pageBlockedList = document.getElementById("pageBlockedList");
 const blockedList = document.getElementById("blockedList");
@@ -265,6 +266,12 @@ async function loadUiToggles() {
 async function refreshStatus() {
   const res = await send("status");
 
+  const overdue = res?.overdue || [];
+  overdueNotice.hidden = overdue.length === 0;
+  overdueNotice.textContent = overdue.length
+    ? t("popup_temp_allow_overdue", [overdue.join(", ")])
+    : "";
+
   if (res?.error) {
     state.classList.remove("status-on", "status-off");
     state.textContent = res.error;
@@ -358,6 +365,7 @@ function renderList(
   items,
   pageHost,
   allowedMap,
+  tempAllowedMap,
   typesByDomain,
   { onAllow, onRemoveAllow, onTempAllow },
 ) {
@@ -414,18 +422,29 @@ function renderList(
     const isAllowed = !!allowedMap?.[normalizeDomain(it.domain)];
     if (isAllowed) row.classList.add("allowed");
 
-    const primaryBtn = document.createElement("button");
-    primaryBtn.className = "actionBtn";
-
-    if (isAllowed) {
-      primaryBtn.textContent = t("btn_remove_allow");
-      primaryBtn.onclick = () => onRemoveAllow(it.domain);
-    } else {
-      primaryBtn.textContent = t("btn_allow");
-      primaryBtn.onclick = () => onAllow(it.domain);
+    const tempUntil = tempAllowedMap?.[normalizeDomain(it.domain)];
+    if (isAllowed && tempUntil) {
+      const tag = document.createElement("span");
+      tag.className = "tag allowed temp";
+      tag.textContent = t("tag_temp_until", [fmtTime(tempUntil)]);
+      count.appendChild(tag);
     }
 
-    btnWrap.appendChild(primaryBtn);
+    // Eine temporäre Freigabe kann entfernt oder dauerhaft übernommen werden.
+    if (isAllowed) {
+      const btnRemove = document.createElement("button");
+      btnRemove.className = "actionBtn";
+      btnRemove.textContent = t("btn_remove_allow");
+      btnRemove.onclick = () => onRemoveAllow(it.domain);
+      btnWrap.appendChild(btnRemove);
+    }
+    if (!isAllowed || tempUntil) {
+      const btnAllow = document.createElement("button");
+      btnAllow.className = "actionBtn";
+      btnAllow.textContent = t("btn_allow");
+      btnAllow.onclick = () => onAllow(it.domain);
+      btnWrap.appendChild(btnAllow);
+    }
 
     // Button für "Temporär Erlauben" nur anzeigen, wenn die Domain nicht bereits erlaubt ist.
     if (!isAllowed) {
@@ -452,7 +471,9 @@ async function refreshAll() {
     try {
       const res = await send(action, { domain, ...extra });
       if (res?.error) {
-        pageStatus.textContent = t("popup_error_prefix", [res.error]);
+        pageStatus.textContent = t("popup_error_prefix", [
+          res.errorKey ? t(res.errorKey) : res.error,
+        ]);
         return false;
       }
       return true;
@@ -585,12 +606,14 @@ async function refreshAll() {
   const allowedMap = allowStatusRes?.enabled
     ? allowStatusRes.allowed || {}
     : {};
+  const tempAllowedMap = allowStatusRes?.tempAllowed || {};
 
   renderList(
     pageBlockedList,
     pageRelevant,
     pageTabHost || snapshot.pageHost,
     allowedMap,
+    tempAllowedMap,
     typesByDomain,
     {
       onAllow: (d) =>
@@ -608,6 +631,7 @@ async function refreshAll() {
       allItems,
       pageTabHost || snapshot.pageHost,
       allowedMap,
+      tempAllowedMap,
       typesByDomain,
       {
         onAllow: (d) =>

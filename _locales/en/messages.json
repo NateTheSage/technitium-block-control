@@ -74,6 +74,15 @@
   "tag_third_party": {
     "message": "3rd"
   },
+  "popup_temp_allow_overdue": {
+    "message": "Temporary allow expired but not yet removed: $1. Retrying automatically."
+  },
+  "tag_temp_until": {
+    "message": "until $1"
+  },
+  "error_temp_allow_needs_view": {
+    "message": "Temp Allow needs the \"Allowed: View\" permission, so that permanent allows are never removed by mistake."
+  },
   "btn_allow": {
     "message": "Allow"
   },

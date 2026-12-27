@@ -7,13 +7,17 @@ import {
   temporaryDisableBlocking,
   listApps,
   queryLogs,
-  allowZone,
-  deleteAllowedZone,
-  deleteCachedZone,
-  listAllowed,
 } from "./technitiumApi.js";
-
-const TIMER_ALARM = "reEnableBlocking";
+import {
+  addTempAllow,
+  allowPermanently,
+  cleanUpTempAllows,
+  getTempAllows,
+  isCleanupAlarm,
+  isDomainAllowed,
+  removeAllow,
+  restoreTempAllows,
+} from "./tempAllow.js";
 
 const CLIENT_IP_CACHE_KEY = "clientIpAddress";
 const CLIENT_IP_CACHE_TS_KEY = "clientIpDetectedAt";
@@ -23,97 +27,15 @@ const CLIENT_IP_TTL_MS = 24 * 60 * 60 * 1000; // 24 Stunden
 const TEMP_ALLOW_MINUTES_KEY = "tempAllowMinutes";
 const LOG_WINDOW_SECONDS_KEY = "logWindowSeconds";
 
-const TEMP_ALLOW_PREFIX = "tempAllow::"; // Präfix für Alarme zur temporären Freigabe
-const TEMP_ALLOW_STATE_KEY = "tempAllowState"; // Speicherschlüssel für den Zustand der temporären Freigaben: { [domain]: expiresTs }
-
-// Stellt geplante Zustände (Alarme) nach einem Browser-Neustart oder einer Neuinstallation der Extension wieder her.
-// Service Worker in MV3 sind nicht persistent; sich allein auf den In-Memory-Zustand oder gespeicherte Alarme zu verlassen, ist fehleranfällig.
-// Daher stellen wir Timer- und Temp-Allow-Alarme aus chrome.storage.local wieder her.
+// Stellt den Zustand nach Installation, Update oder Browser-Neustart wieder her.
 async function restoreScheduledState() {
-  const now = Date.now();
+  // Bis 0.3.2 beendete die Extension Pausen selbst. Das übernimmt allein der Server.
+  await chrome.alarms.clear("reEnableBlocking");
+  await chrome.storage.local.remove("blockingTempUntil");
 
-  // 1) Wiederherstellung des Timers für die temporäre Deaktivierung des Blockings
-  const { blockingTempUntil } =
-    await chrome.storage.local.get("blockingTempUntil");
-
-  await chrome.alarms.clear(TIMER_ALARM);
-  if (blockingTempUntil && Number.isFinite(blockingTempUntil)) {
-    if (blockingTempUntil > now) {
-      await chrome.alarms.create(TIMER_ALARM, { when: blockingTempUntil });
-    } else {
-      await clearTimerState();
-    }
-  }
-
-  // 2) Wiederherstellung der temporären Freigaben für einzelne Domains
-  const state = await getTempAllowState();
-  const entries = Object.entries(state);
-  if (entries.length === 0) return;
-
-  for (const [domain, expiresTs] of entries) {
-    const when = Number(expiresTs);
-    if (!Number.isFinite(when)) {
-      // Beschädigter Eintrag -> wird entfernt
-      delete state[domain];
-      continue;
-    }
-
-    const alarmName = `${TEMP_ALLOW_PREFIX}${domain}`;
-    await chrome.alarms.clear(alarmName);
-
-    if (when <= now) {
-      // Abgelaufen, während die Extension nicht lief -> jetzt aufräumen.
-      try {
-        await removeTempAllow(domain);
-        delete state[domain];
-      } catch (e) {
-        console.warn(
-          "[Technitium] Temp allow cleanup (startup) failed:",
-          domain,
-          e,
-        );
-      }
-      continue;
-    }
-
-    await chrome.alarms.create(alarmName, { when });
-  }
-
-  // Alle Aufräumarbeiten, die oben durchgeführt wurden, jetzt speichern.
-  await setTempAllowState(state);
+  await restoreTempAllows();
 }
 
-async function setTimerState(untilTs) {
-  await chrome.storage.local.set({ blockingTempUntil: untilTs });
-}
-
-async function clearTimerState() {
-  await chrome.storage.local.remove(["blockingTempUntil"]);
-}
-
-// --- Hilfsfunktionen für den Temp-Allow-Zustand ---
-// Temp Allow = wir fügen eine Domain zu den "Allowed Zones" hinzu und entfernen sie später wieder.
-async function getTempAllowState() {
-  const data = await chrome.storage.local.get(TEMP_ALLOW_STATE_KEY);
-  return data[TEMP_ALLOW_STATE_KEY] || {};
-}
-
-async function setTempAllowState(state) {
-  await chrome.storage.local.set({ [TEMP_ALLOW_STATE_KEY]: state });
-}
-
-async function removeTempAllow(domain) {
-  await deleteAllowedZone(domain);
-  try {
-    await deleteCachedZone(domain);
-  } catch (_) {}
-
-  const state = await getTempAllowState();
-  delete state[domain];
-  await setTempAllowState(state);
-}
-
-// Stellt Alarme/Zustände nach Installation, Update oder Browser-Neustart wieder her.
 chrome.runtime.onInstalled.addListener(() => {
   restoreScheduledState().catch((e) =>
     console.warn("[Technitium] restoreScheduledState (onInstalled) failed:", e),
@@ -128,25 +50,7 @@ chrome.runtime.onStartup.addListener(() => {
 
 // --- Alarm-Listener ---
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name === TIMER_ALARM) {
-    try {
-      await setEnableBlocking(true);
-    } catch (e) {
-      console.error("[Technitium] Re-enable after timer failed:", e);
-    } finally {
-      await clearTimerState();
-    }
-    return;
-  }
-
-  if (alarm.name.startsWith(TEMP_ALLOW_PREFIX)) {
-    const domain = alarm.name.slice(TEMP_ALLOW_PREFIX.length);
-    try {
-      await removeTempAllow(domain);
-    } catch (e) {
-      console.error("[Technitium] Temp allow cleanup failed:", domain, e);
-    }
-  }
+  if (isCleanupAlarm(alarm.name)) await cleanUpTempAllows();
 });
 
 function sleep(ms) {
@@ -359,34 +263,6 @@ async function findBlockedForDomain(domain, options = {}) {
   return { domain: dNorm, count, lastSeen };
 }
 
-// Heuristik: Wenn `/allowed/list?domain=X` ein sinnvolles Ergebnis zurückgibt,
-// betrachten wir X als "erlaubt".
-async function isDomainAllowed(domain) {
-  const d = normalizeDomain(domain);
-  if (!d) return false;
-
-  const res = await listAllowed(d);
-  const r = res.response || {};
-
-  // In vielen Konfigurationen liefert `allowed/list` für eine existierende Allowed-Zone Records (z.B. SOA/NS).
-  // Wenn sie nicht existiert, ist die Antwort oft `domain=root` oder `records` ist leer.
-  const records = Array.isArray(r.records) ? r.records : [];
-  const zones = Array.isArray(r.zones) ? r.zones : [];
-
-  // Robuste Prüfung: "erlaubt", wenn entweder `records` oder `zones` vorhanden sind UND der Domain-Name (annähernd) passt.
-  if (
-    (records.length > 0 || zones.length > 0) &&
-    String(r.domain || "")
-      .toLowerCase()
-      .includes(d)
-  ) {
-    return true;
-  }
-
-  // Fallback: Wenn `records` oder `zones` nicht leer sind, nehmen wir an, die Domain ist erlaubt.
-  return records.length > 0 || zones.length > 0;
-}
-
 // Führt eine Batch-Überprüfung für mehrere Domains mit begrenzter Parallelität durch.
 async function allowedStatusBatch(domains) {
   const list = (domains || []).map(normalizeDomain).filter(Boolean);
@@ -414,7 +290,8 @@ async function allowedStatusBatch(domains) {
   );
   await Promise.all(workers);
 
-  return { enabled: true, allowed };
+  const { active } = await getTempAllows();
+  return { enabled: true, allowed, tempAllowed: active };
 }
 
 // ===== Nachrichten-Listener =====
@@ -423,32 +300,38 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
       if (msg.action === "status") {
-        const settings = await getDnsSettings();
-        const enableBlocking = !!settings.response?.enableBlocking;
+        let settings;
+        try {
+          settings = (await getDnsSettings()).response || {};
+        } catch (e) {
+          const { overdue } = await getTempAllows();
+          sendResponse({ error: e.message, overdue });
+          return;
+        }
 
-        const { blockingTempUntil } =
-          await chrome.storage.local.get("blockingTempUntil");
+        await cleanUpTempAllows();
+        const { overdue } = await getTempAllows();
+
+        // Der Server liefert das Ende einer Pause, egal wo sie gestartet wurde.
+        const tempUntil = Date.parse(settings.temporaryDisableBlockingTill);
 
         sendResponse({
           ok: true,
-          enableBlocking,
-          tempUntil: blockingTempUntil || null,
+          enableBlocking: !!settings.enableBlocking,
+          tempUntil: Number.isFinite(tempUntil) ? tempUntil : null,
+          overdue,
         });
         return;
       }
 
       if (msg.action === "enable") {
         await setEnableBlocking(true);
-        await clearTimerState();
-        await chrome.alarms.clear(TIMER_ALARM);
         sendResponse({ ok: true });
         return;
       }
 
       if (msg.action === "disable") {
         await setEnableBlocking(false);
-        await clearTimerState();
-        await chrome.alarms.clear(TIMER_ALARM);
         sendResponse({ ok: true });
         return;
       }
@@ -456,14 +339,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.action === "tempDisable") {
         const minutes = Math.max(1, Math.floor(msg.minutes || 5));
         await temporaryDisableBlocking(minutes);
-
-        const untilTs = Date.now() + minutes * 60 * 1000;
-        await setTimerState(untilTs);
-
-        await chrome.alarms.clear(TIMER_ALARM);
-        await chrome.alarms.create(TIMER_ALARM, { when: untilTs });
-
-        sendResponse({ ok: true, tempUntil: untilTs });
+        sendResponse({ ok: true });
         return;
       }
 
@@ -538,11 +414,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return;
         }
 
-        await allowZone(domain);
-        try {
-          await deleteCachedZone(domain);
-        } catch (_) {}
-
+        await allowPermanently(domain);
         sendResponse({ ok: true });
         return;
       }
@@ -555,11 +427,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return;
         }
 
-        await deleteAllowedZone(domain);
-        try {
-          await deleteCachedZone(domain);
-        } catch (_) {}
-
+        await removeAllow(domain);
         sendResponse({ ok: true });
         return;
       }
@@ -578,22 +446,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         );
         const minutes = Math.max(1, Math.floor(msg.minutes || minutesDefault));
 
-        await allowZone(domain);
-        try {
-          await deleteCachedZone(domain);
-        } catch (_) {}
-
-        const expiresTs = Date.now() + minutes * 60 * 1000;
-
-        const state = await getTempAllowState();
-        state[domain] = expiresTs;
-        await setTempAllowState(state);
-
-        const alarmName = `${TEMP_ALLOW_PREFIX}${domain}`;
-        await chrome.alarms.clear(alarmName);
-        await chrome.alarms.create(alarmName, { when: expiresTs });
-
-        sendResponse({ ok: true, expiresTs });
+        const res = await addTempAllow(domain, minutes);
+        sendResponse({ ok: true, ...res });
         return;
       }
 
@@ -607,7 +461,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       sendResponse({ error: "Unbekannte Aktion" });
     } catch (e) {
-      sendResponse({ error: e.message || "Fehler" });
+      sendResponse({ error: e.message || "Fehler", errorKey: e.key });
     }
   })();
 

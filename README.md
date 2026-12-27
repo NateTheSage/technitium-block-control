@@ -118,13 +118,13 @@ Each `PerformanceResourceTiming` entry includes an `initiatorType` (e.g., `img`,
 | **Settings** | Yes | Yes | No | Read blocking status, enable/disable blocking, temporary disable |
 | **Logs** | Yes | No | No | Read blocked domains and query logs |
 | **Apps** | Yes | No | No | Detect the Query Logs / Query Logger app via `/api/apps/list` |
-| **Allowed** | Optional | Yes | Yes | Check allow status, add allow, remove allow, clean up temp allow |
+| **Allowed** | For Temp Allow | Yes | Yes | Check allow status, add allow, remove allow, clean up temp allow |
 | **Cache** | No | No | Yes | Clear cache entries after allow/remove so changes apply immediately |
 
 **Notes on least-privilege setup**
 
-- **Allowed: Read / View** is only required if you want the extension to detect already allowed domains and show **Remove Allow**.
-- If you do **not** need allow-status detection, you can omit **Allowed: Read / View** and still keep allow/remove functionality.
+- **Allowed: Read / View** is required for **Temp Allow**, so that existing permanent allows are never removed by mistake. It is also used to detect already allowed domains and show **Remove Allow**.
+- Without **Allowed: Read / View**, you can still allow domains permanently.
 - Permissions such as **Dashboard**, **Zones**, **Blocked**, **DnsClient**, **DhcpServer**, or **Administration** are not required for this extension.
 
 ---
@@ -135,6 +135,16 @@ Each `PerformanceResourceTiming` entry includes an `initiatorType` (e.g., `img`,
 * **Vanilla JS**
 * **Technitium DNS HTTP API**
 * **Chrome Scripting & Storage API**
+
+## 🧪 Tests
+
+The tests load the extension in Chromium against a mock Technitium server (Node.js 22 or newer):
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
 
 ## 📝 License
 

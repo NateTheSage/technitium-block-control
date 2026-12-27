@@ -119,13 +119,13 @@ Jeder `PerformanceResourceTiming`-Eintrag enthält einen `initiatorType` (z. B. 
 | **Settings** | Ja | Ja | Nein | Blocking-Status lesen, Blocking ein-/ausschalten, temporär deaktivieren |
 | **Logs** | Ja | Nein | Nein | Geblockte Domains und Query-Logs lesen |
 | **Apps** | Ja | Nein | Nein | Query Logs / Query Logger App über `/api/apps/list` erkennen |
-| **Allowed** | Optional | Ja | Ja | Allow-Status prüfen, Allow setzen, Allow entfernen, Temp-Allow aufräumen |
+| **Allowed** | Für Temp Allow | Ja | Ja | Allow-Status prüfen, Allow setzen, Allow entfernen, Temp-Allow aufräumen |
 | **Cache** | Nein | Nein | Ja | Cache-Einträge nach Allow/Remove löschen, damit Änderungen sofort greifen |
 
 **Hinweise zum Least-Privilege-Setup**
 
-- **Allowed: Lesen / View** ist nur erforderlich, wenn die Extension bereits erlaubte Domains erkennen und **Remove Allow** anzeigen soll.
-- Wenn du die Allow-Status-Erkennung **nicht** benötigst, kannst du **Allowed: Lesen / View** weglassen und trotzdem Allow/Remove weiter nutzen.
+- **Allowed: Lesen / View** ist für **Temp Allow** erforderlich, damit bestehende dauerhafte Freigaben nie versehentlich entfernt werden. Außerdem werden damit bereits erlaubte Domains erkannt und **Remove Allow** angezeigt.
+- Ohne **Allowed: Lesen / View** kannst du Domains weiterhin dauerhaft erlauben.
 - Rechte wie **Dashboard**, **Zones**, **Blocked**, **DnsClient**, **DhcpServer** oder **Administration** werden für diese Extension nicht benötigt.
 
 ---

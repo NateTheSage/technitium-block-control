@@ -1,6 +1,9 @@
 // background/technitiumApi.js
 // Dieses Modul kapselt alle API-Anfragen an den Technitium DNS Server.
 
+// Chrome beendet Service Worker bei Anfragen über 30 Sekunden.
+const REQUEST_TIMEOUT_MS = 25 * 1000;
+
 async function getConfig() {
   return new Promise((resolve) => {
     chrome.storage.local.get(["baseUrl", "apiKey"], (data) => resolve(data));
@@ -20,7 +23,10 @@ async function technitiumRequest(path) {
 
   let response;
   try {
-    response = await fetch(url, { method: "GET" });
+    response = await fetch(url, {
+      method: "GET",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
   } catch (err) {
     throw new Error("Technitium API nicht erreichbar");
   }
@@ -33,7 +39,9 @@ async function technitiumRequest(path) {
 
   if (data.status && data.status !== "ok") {
     // Technitium liefert z.B. { status: "error", errorMessage: "..."}
-    throw new Error(data.errorMessage || "Technitium API Fehler");
+    const error = new Error(data.errorMessage || "Technitium API Fehler");
+    error.rejected = true; // Der Server hat die Anfrage sicher nicht ausgeführt.
+    throw error;
   }
 
   return data;

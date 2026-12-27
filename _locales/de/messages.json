@@ -74,6 +74,15 @@
   "tag_third_party": {
     "message": "3rd"
   },
+  "popup_temp_allow_overdue": {
+    "message": "Temporäre Freigabe abgelaufen, aber noch nicht entfernt: $1. Wird automatisch erneut versucht."
+  },
+  "tag_temp_until": {
+    "message": "bis $1"
+  },
+  "error_temp_allow_needs_view": {
+    "message": "Temp Allow benötigt die Berechtigung \"Allowed: View\", damit dauerhafte Freigaben nie versehentlich entfernt werden."
+  },
   "btn_allow": {
     "message": "Allow"
   },
