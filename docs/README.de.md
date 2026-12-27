@@ -69,9 +69,9 @@ Nach der Installation muss die Extension mit deinem Technitium Server verbunden 
 
 Browser-Extensions wissen nicht immer, unter welcher Client-IP sie beim DNS-Server auftauchen (VPN/NAT/etc.).
 
-* Die Extension triggert eine DNS-Auflösung für einen eindeutigen Hostnamen (z. B. `ttip-<timestamp>-<random>.example.com`).
+* Die Extension triggert eine DNS-Auflösung für einen eindeutigen Hostnamen (z. B. `tac-probe-<random>.home.arpa`). `home.arpa` ist für Heimnetze reserviert und wird von Technitium standardmäßig selbst beantwortet, die Anfrage bleibt also in deinem Netzwerk.
 * Anschließend sucht sie in den Technitium Query Logs nach genau diesem Eintrag.
-* Die gefundene `clientIpAddress` wird gecacht und dient als Filter für **deine** Log-Einträge.
+* Die gefundenen Adressen (`clientIpAddress`, ggf. IPv4 und IPv6) werden 5 Minuten gecacht und dienen als Filter für **deine** Log-Einträge.
 
 ### 2) Resource Matching
 
@@ -79,7 +79,14 @@ Um „Geblockt auf dieser Seite“ zu bestimmen, liest TAC die Hostnames der gel
 
 * `performance.getEntriesByType('resource')`
 
-Diese Hostnames werden dann mit Domains aus den Technitium **Blocked**-Logeinträgen gematcht (exakt oder als Subdomain).
+Diese Hostnames werden dann mit Domains aus den Technitium-Logeinträgen gematcht (exakt oder als Subdomain).
+
+Einträge, die Technitium nicht selbst geblockt hat, sind gekennzeichnet:
+
+* **Upstream:** von einem Upstream-DNS-Server geblockt.
+* **nicht gefunden:** Die Domain existiert nicht, z. B. ein Tippfehler. Manche Upstream-Server blocken auch auf diese Weise, was sich nicht unterscheiden lässt.
+
+Allow hat in Technitium für diese Domains keine Wirkung, daher fehlt dort der **Allow**-Button.
 
 ### 3) Ressourcen-Typ Badges
 

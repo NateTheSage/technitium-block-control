@@ -3,12 +3,24 @@
 const http = require("node:http");
 
 const CLIENT_IP = "10.0.0.5";
+// DnsServerResponseType; like the real server, filters accept the number or the name.
+const RESPONSE_TYPES = [
+  "",
+  "Authoritative",
+  "Recursive",
+  "Cached",
+  "Blocked",
+  "UpstreamBlocked",
+  "UpstreamBlockedCached",
+];
 
 async function startMockTechnitium() {
   const mock = {
     blocking: true,
     pausedUntil: null,
     allowed: new Set(),
+    clientIps: [CLIENT_IP], // addresses this device's lookups arrive from
+    probes: [], // hostnames looked up to detect them
     logEntries: [],
     requests: [], // { path, params }
     failing: new Map(), // API path -> "down" (HTTP 500) | "denied" (API error)
@@ -33,10 +45,39 @@ async function startMockTechnitium() {
 
   function queryLogs(p) {
     const qname = p.get("qname");
-    if (qname?.startsWith("ttip-")) {
-      return [{ qname, clientIpAddress: CLIENT_IP, responseType: "Recursive" }];
+    if (qname?.startsWith("tac-probe-")) {
+      if (!mock.probes.includes(qname)) mock.probes.push(qname);
+      return mock.clientIps.map((clientIpAddress) => ({
+        qname,
+        clientIpAddress,
+        responseType: "Authoritative",
+        rcode: "NxDomain",
+      }));
     }
-    return mock.logEntries.filter((e) => !qname || e.qname === qname);
+
+    const type = p.get("responseType");
+    const typeName = RESPONSE_TYPES[type] || type;
+    if (type && !RESPONSE_TYPES.includes(typeName)) {
+      throw new Error(`Requested value '${type}' was not found.`);
+    }
+    return mock.logEntries
+      .map((e) => ({
+        clientIpAddress: CLIENT_IP,
+        rcode: "NoError",
+        timestamp: new Date(Date.now() - 1000).toISOString(),
+        ...e,
+      }))
+      .filter(
+        (e) =>
+          (!qname || e.qname === qname) &&
+          (!type || e.responseType === typeName) &&
+          (!p.get("rcode") || e.rcode === p.get("rcode")) &&
+          (!p.get("clientIpAddress") ||
+            e.clientIpAddress === p.get("clientIpAddress")) &&
+          (!p.get("start") || e.timestamp >= p.get("start")) &&
+          (!p.get("end") || e.timestamp <= p.get("end")),
+      )
+      .slice(0, Number(p.get("entriesPerPage")));
   }
 
   const handlers = {
@@ -98,13 +139,14 @@ async function startMockTechnitium() {
       return;
     }
     res.setHeader("content-type", "application/json");
-    res.end(
-      JSON.stringify(
-        failure === "denied"
-          ? { status: "error", errorMessage: "Access was denied." }
-          : { status: "ok", response: handler(url.searchParams) },
-      ),
-    );
+    let body;
+    try {
+      if (failure === "denied") throw new Error("Access was denied.");
+      body = { status: "ok", response: handler(url.searchParams) };
+    } catch (e) {
+      body = { status: "error", errorMessage: e.message };
+    }
+    res.end(JSON.stringify(body));
   });
 
   await new Promise((r) => server.listen(0, "127.0.0.1", r));

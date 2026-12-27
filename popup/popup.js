@@ -396,6 +396,17 @@ function renderList(
     count.className = "count";
     count.textContent = `${it.count}×`;
 
+    // Allow umgeht nur das Blocking von Technitium selbst, nicht das von Upstream-Servern.
+    const canAllow = it.kind === "blocked";
+    if (!canAllow) {
+      const key = it.kind === "upstream" ? "tag_upstream" : "tag_not_found";
+      const tag = document.createElement("span");
+      tag.className = "tag kind";
+      tag.textContent = t(key);
+      tag.title = t(`${key}_title`);
+      count.appendChild(tag);
+    }
+
     const dBase = baseDomain(it.domain);
     if (pageBase && dBase && pageBase !== dBase) {
       const tag = document.createElement("span");
@@ -438,7 +449,7 @@ function renderList(
       btnRemove.onclick = () => onRemoveAllow(it.domain);
       btnWrap.appendChild(btnRemove);
     }
-    if (!isAllowed || tempUntil) {
+    if (isAllowed ? tempUntil : canAllow) {
       const btnAllow = document.createElement("button");
       btnAllow.className = "actionBtn";
       btnAllow.textContent = t("btn_allow");
@@ -447,7 +458,7 @@ function renderList(
     }
 
     // Button für "Temporär Erlauben" nur anzeigen, wenn die Domain nicht bereits erlaubt ist.
-    if (!isAllowed) {
+    if (!isAllowed && canAllow) {
       const btnTemp = document.createElement("button");
       btnTemp.className = "actionBtn";
       btnTemp.textContent = t("btn_temp_allow");
@@ -516,25 +527,23 @@ async function refreshAll() {
   const sinceLoad = toggleSinceLoad.checked;
 
   let blockedRes;
-  let logWindow = { sinceLoad, startIso: null, endIso: null, seconds: null };
+  // Ohne Angabe gilt der Zeitraum aus den Einstellungen.
+  const logWindow = sinceLoad
+    ? {
+        startIso: new Date(snapshot.pageStartEpoch - 2000).toISOString(),
+        endIso: new Date().toISOString(),
+      }
+    : {};
   try {
-    if (sinceLoad) {
-      const start = new Date(snapshot.pageStartEpoch - 2000).toISOString();
-      const end = new Date().toISOString();
-      logWindow.startIso = start;
-      logWindow.endIso = end;
-      blockedRes = await send("blockedList", { startIso: start, endIso: end });
-    } else {
-      const seconds = 120;
-      logWindow.seconds = seconds;
-      blockedRes = await send("blockedList", { seconds });
-    }
+    blockedRes = await send("blockedList", logWindow);
   } catch (e) {
     blockedRes = { error: e?.message || t("popup_generic_error") };
   }
 
   if (blockedRes?.error) {
-    pageStatus.textContent = t("popup_error_prefix", [blockedRes.error]);
+    pageStatus.textContent = t("popup_error_prefix", [
+      blockedRes.errorKey ? t(blockedRes.errorKey) : blockedRes.error,
+    ]);
     pageBlockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
     blockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
     return;
@@ -575,19 +584,10 @@ async function refreshAll() {
       (it) => normalizeDomain(it.domain) === pageNorm,
     );
     if (!existsInAll) {
-      let extraRes;
-      if (logWindow.sinceLoad && logWindow.startIso && logWindow.endIso) {
-        extraRes = await send("blockedForDomain", {
-          domain: pageNorm,
-          startIso: logWindow.startIso,
-          endIso: logWindow.endIso,
-        });
-      } else {
-        extraRes = await send("blockedForDomain", {
-          domain: pageNorm,
-          seconds: logWindow.seconds || 120,
-        });
-      }
+      const extraRes = await send("blockedForDomain", {
+        domain: pageNorm,
+        ...logWindow,
+      });
 
       if (extraRes?.ok && extraRes.item) {
         allItems.push(extraRes.item);

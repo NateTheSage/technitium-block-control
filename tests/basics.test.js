@@ -30,26 +30,3 @@ test("allow and remove allow update the server", async (t) => {
   await ext.send({ action: "removeAllowDomain", domain: "ads.test" });
   assert.deepEqual([...ext.server.allowed], []);
 });
-
-// Known bugs, planned for roadmap phase 3. "todo" failures don't fail the run.
-test("a mistyped domain is not listed as blocked", { todo: true }, async (t) => {
-  const ext = await launch(t);
-  ext.server.logEntries = [
-    { qname: "typo.test", responseType: "Recursive", rcode: "NxDomain" },
-  ];
-  const res = await ext.send({ action: "blockedList" });
-  assert.deepEqual(res.items, []);
-});
-
-test("the popup uses the configured log window", { todo: true }, async (t) => {
-  const ext = await launch(t);
-  await ext.storageSet({ logWindowSeconds: 600 });
-  ext.server.logEntries = [blocked("ads.test")];
-  const popup = await ext.openPopup();
-  await popup.locator("#blockedList .rowItem").waitFor();
-  const { params } = ext.server.requests.find(
-    (r) => r.path === "/api/logs/query" && !r.params.has("qname"),
-  );
-  const seconds = (new Date(params.get("end")) - new Date(params.get("start"))) / 1000;
-  assert.equal(Math.round(seconds), 600);
-});

@@ -26,9 +26,11 @@ async function launch(t) {
       `--load-extension=${EXTENSION_DIR}`,
       // Keeps the client IP probe from leaving the machine.
       "--no-proxy-server",
-      "--host-resolver-rules=MAP *.example.com ~NOTFOUND",
+      "--host-resolver-rules=MAP *.home.arpa ~NOTFOUND",
     ],
   });
+
+  context.setDefaultTimeout(5000);
 
   const worker =
     context.serviceWorkers()[0] || (await context.waitForEvent("serviceworker"));

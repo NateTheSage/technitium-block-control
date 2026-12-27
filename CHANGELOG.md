@@ -10,7 +10,13 @@ The format is based on **Keep a Changelog**, and this project follows **Semantic
 - The popup shows when a temporary allow ends, and offers **Allow** to make it permanent.
 - The popup shows temporary allows that have expired but could not be removed yet.
 
+- Entries in the blocked lists are labelled **upstream** (blocked by an upstream DNS server) or **not found** (the domain doesn't exist, or an upstream server hides it). They no longer offer **Allow**, which has no effect on them.
+
 ### Fixed
+- The popup now uses the log window from the settings instead of always 120 seconds.
+- Blocked domains are no longer missing from the list when the device makes many other DNS queries.
+- Devices that reach the DNS server over both IPv4 and IPv6 now see the entries of all detected addresses.
+- A changed client IP address is detected after 5 minutes instead of 24 hours.
 - Removing an expired temporary allow is now retried until it succeeds. Previously, one failed attempt could leave the domain allowed permanently.
 - Making a temporary allow permanent, or removing it, now cancels its timer.
 - **Temp Allow** no longer removes an allow entry that already existed.
@@ -21,6 +27,7 @@ The format is based on **Keep a Changelog**, and this project follows **Semantic
 ### Changed
 - The Technitium server alone ends a blocking pause; the extension no longer sets its own timer for it.
 - **Temp Allow** now requires the **Allowed: View** permission.
+- Client IP detection looks up a name under `home.arpa`, which Technitium answers itself by default, instead of `example.com`. The lookup no longer leaves your network.
 - API requests time out after 25 seconds.
 
 ## [0.3.2] - 2024-05-21

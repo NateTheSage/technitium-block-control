@@ -70,16 +70,23 @@ After installing, connect the extension to your Technitium server:
 ### 1) The “Magic IP” trick
 Browser extensions don’t always know which client IP they appear as on the DNS server (VPN/NAT/etc.).
 
-* The extension triggers a DNS lookup for a unique hostname (e.g., `ttip-<timestamp>-<random>.example.com`).
+* The extension triggers a DNS lookup for a unique hostname (e.g., `tac-probe-<random>.home.arpa`). `home.arpa` is reserved for home networks and answered by Technitium itself by default, so the lookup stays in your network.
 * It then searches the Technitium query logs for that hostname.
-* The detected `clientIpAddress` is cached and used to filter logs for **your** device.
+* The detected addresses (`clientIpAddress`, possibly both IPv4 and IPv6) are cached for 5 minutes and used to filter logs for **your** device.
 
 ### 2) Resource matching
 To show what was blocked **on this page**, TAC reads the hostnames of loaded resources via:
 
 * `performance.getEntriesByType('resource')`
 
-It then matches those hostnames against domains found in Technitium’s **Blocked** query logs (exact match or subdomain match).
+It then matches those hostnames against domains found in Technitium’s query logs (exact match or subdomain match).
+
+Entries that Technitium didn't block itself carry a label:
+
+* **upstream:** blocked by an upstream DNS server.
+* **not found:** the domain doesn't exist, e.g. a typo. Some upstream servers also block this way, which can't be told apart.
+
+Allowing these domains in Technitium has no effect, so they have no **Allow** button.
 
 ### 3) Resource-type badges
 Each `PerformanceResourceTiming` entry includes an `initiatorType` (e.g., `img`, `script`, `css`, `xmlhttprequest`). TAC aggregates these per domain and shows compact tags like `IMG`, `JS`, `CSS`.

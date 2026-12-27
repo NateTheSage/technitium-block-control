@@ -92,6 +92,7 @@ export async function queryLogs(params) {
     endIso,
     clientIpAddress,
     responseType,
+    rcode,
     qname,
   } = params || {};
 
@@ -105,6 +106,7 @@ export async function queryLogs(params) {
   if (endIso) qs.set("end", endIso);
   if (clientIpAddress) qs.set("clientIpAddress", clientIpAddress);
   if (responseType) qs.set("responseType", responseType);
+  if (rcode) qs.set("rcode", rcode);
   if (qname) qs.set("qname", qname);
 
   return technitiumRequest(`/logs/query?${qs.toString()}`);

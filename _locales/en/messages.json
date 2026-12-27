@@ -83,6 +83,21 @@
   "error_temp_allow_needs_view": {
     "message": "Temp Allow needs the \"Allowed: View\" permission, so that permanent allows are never removed by mistake."
   },
+  "tag_not_found": {
+    "message": "not found"
+  },
+  "tag_not_found_title": {
+    "message": "This domain doesn't exist (e.g. a typo), or an upstream DNS server hides it. Technitium didn't block it, so allowing it has no effect."
+  },
+  "tag_upstream": {
+    "message": "upstream"
+  },
+  "tag_upstream_title": {
+    "message": "Blocked by an upstream DNS server, not by Technitium. Allowing it here has no effect."
+  },
+  "error_client_ip": {
+    "message": "This device's DNS queries were not found in the query logs. Is Technitium the DNS server for this browser?"
+  },
   "btn_allow": {
     "message": "Allow"
   },
