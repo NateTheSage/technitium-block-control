@@ -1,39 +1,81 @@
 // background/technitiumApi.js
 // Dieses Modul kapselt alle API-Anfragen an den Technitium DNS Server.
 
+import { localizedError } from "./errors.js";
+
+// Chrome beendet Service Worker bei Anfragen über 30 Sekunden.
+const REQUEST_TIMEOUT_MS = 25 * 1000;
+
 async function getConfig() {
   return new Promise((resolve) => {
     chrome.storage.local.get(["baseUrl", "apiKey"], (data) => resolve(data));
   });
 }
 
+// Technitium vor Version 15 kennt den Authorization-Header nicht und erwartet das Token in der URL.
+// Nur im Speicher gemerkt, damit ein Server-Update von selbst erkannt wird.
+let urlTokenServer = null;
+
+function tokenMissing(data) {
+  return (
+    data.status === "error" && /parameter 'token' missing/i.test(data.errorMessage)
+  );
+}
+
+async function fetchJson(url, headers) {
+  const unreachable = (detail) =>
+    localizedError("error_unreachable", `Technitium is not reachable: ${detail}`);
+
+  let response;
+  try {
+    response = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw unreachable(e.message);
+  }
+
+  if (!response.ok) {
+    throw localizedError("error_http", `HTTP error ${response.status}`, [
+      response.status,
+    ]);
+  }
+
+  try {
+    return await response.json();
+  } catch (e) {
+    throw unreachable(e.message);
+  }
+}
+
 async function technitiumRequest(path) {
   const { baseUrl, apiKey } = await getConfig();
 
   if (!baseUrl || !apiKey) {
-    throw new Error("Technitium nicht konfiguriert");
+    throw localizedError("error_not_configured", "Technitium is not configured");
   }
 
   const cleanBaseUrl = String(baseUrl).replace(/\/$/, "");
-  const hasQuery = path.includes("?");
-  const url = `${cleanBaseUrl}/api${path}${hasQuery ? "&" : "?"}token=${encodeURIComponent(apiKey)}`;
+  const url = `${cleanBaseUrl}/api${path}`;
+  const separator = path.includes("?") ? "&" : "?";
+  const urlWithToken = `${url}${separator}token=${encodeURIComponent(apiKey)}`;
 
-  let response;
-  try {
-    response = await fetch(url, { method: "GET" });
-  } catch (err) {
-    throw new Error("Technitium API nicht erreichbar");
+  let data;
+  if (urlTokenServer !== cleanBaseUrl) {
+    data = await fetchJson(url, { Authorization: `Bearer ${apiKey}` });
+    if (tokenMissing(data)) urlTokenServer = cleanBaseUrl;
   }
-
-  if (!response.ok) {
-    throw new Error(`API HTTP Fehler (${response.status})`);
-  }
-
-  const data = await response.json();
+  if (urlTokenServer === cleanBaseUrl) data = await fetchJson(urlWithToken);
 
   if (data.status && data.status !== "ok") {
     // Technitium liefert z.B. { status: "error", errorMessage: "..."}
-    throw new Error(data.errorMessage || "Technitium API Fehler");
+    const error =
+      data.status === "invalid-token"
+        ? localizedError("error_invalid_token", "Invalid API token")
+        : new Error(data.errorMessage || "Technitium API error");
+    error.rejected = true; // Der Server hat die Anfrage sicher nicht ausgeführt.
+    throw error;
   }
 
   return data;
@@ -42,7 +84,7 @@ async function technitiumRequest(path) {
 // ===== Einstellungen / Blockier-Status =====
 
 // Ruft die allgemeinen DNS-Einstellungen ab.
-// GET /api/settings/get?token=...
+// GET /api/settings/get
 export async function getDnsSettings() {
   return technitiumRequest(`/settings/get`);
 }
@@ -84,6 +126,7 @@ export async function queryLogs(params) {
     endIso,
     clientIpAddress,
     responseType,
+    rcode,
     qname,
   } = params || {};
 
@@ -97,6 +140,7 @@ export async function queryLogs(params) {
   if (endIso) qs.set("end", endIso);
   if (clientIpAddress) qs.set("clientIpAddress", clientIpAddress);
   if (responseType) qs.set("responseType", responseType);
+  if (rcode) qs.set("rcode", rcode);
   if (qname) qs.set("qname", qname);
 
   return technitiumRequest(`/logs/query?${qs.toString()}`);

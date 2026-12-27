@@ -1,7 +1,4 @@
 {
-  "app_name": {
-    "message": "Technitium Adblock Control"
-  },
   "popup_doc_title": {
     "message": "Technitium Adblock Control"
   },
@@ -35,9 +32,6 @@
   "popup_start": {
     "message": "Disable blocking for:"
   },
-  "popup_temp_disable_help": {
-    "message": "Temporarily disable (1–1440 minutes)"
-  },
   "popup_temp_until": {
     "message": "Temporarily off until $1 ($2 min)"
   },
@@ -65,14 +59,53 @@
   "popup_page_cannot_analyze": {
     "message": "This page cannot be analyzed."
   },
-  "popup_analysis_not_possible": {
-    "message": "Analysis not possible (browser restriction)."
-  },
   "popup_error_prefix": {
     "message": "Error: $1"
   },
   "tag_third_party": {
     "message": "3rd"
+  },
+  "popup_temp_allow_overdue": {
+    "message": "Temporary allow expired but not yet removed: $1. Retrying automatically."
+  },
+  "tag_temp_until": {
+    "message": "until $1"
+  },
+  "error_temp_allow_needs_view": {
+    "message": "Temp Allow needs the \"Allowed: View\" permission, so that permanent allows are never removed by mistake."
+  },
+  "tag_not_found": {
+    "message": "not found"
+  },
+  "tag_not_found_title": {
+    "message": "This domain doesn't exist (e.g. a typo), or an upstream DNS server hides it. Technitium didn't block it, so allowing it has no effect."
+  },
+  "tag_upstream": {
+    "message": "upstream"
+  },
+  "tag_upstream_title": {
+    "message": "Blocked by an upstream DNS server, not by Technitium. Allowing it here has no effect."
+  },
+  "error_client_ip": {
+    "message": "This device's DNS queries were not found in the query logs. Is Technitium the DNS server for this browser?"
+  },
+  "error_not_configured": {
+    "message": "Technitium is not configured. Enter the URL and API token in the options."
+  },
+  "error_unreachable": {
+    "message": "Technitium server not reachable."
+  },
+  "error_http": {
+    "message": "Technitium server returned HTTP error $1."
+  },
+  "error_invalid_token": {
+    "message": "The API token is invalid."
+  },
+  "error_no_query_logger": {
+    "message": "No query logging app found. Install \"Query Logs (Sqlite)\" in Technitium."
+  },
+  "error_invalid_domain": {
+    "message": "Invalid domain."
   },
   "btn_allow": {
     "message": "Allow"
@@ -90,7 +123,7 @@
     "message": "Technitium Adblock Control – Settings"
   },
   "options_subtitle": {
-    "message": "This extension connects your browser to the Technitium DNS Server API to control DNS adblocking per client and to comfortably allow (temporarily) blocked domains."
+    "message": "This extension connects your browser to your Technitium DNS server. It shows which domains were blocked for this device and lets you allow them, permanently or temporarily. Switching blocking off and allowing domains applies to every device that uses this DNS server."
   },
   "options_card_what_title": {
     "message": "What does the extension do?"
@@ -141,7 +174,7 @@
     "message": "Allowed (already allowed)"
   },
   "options_legend_allowed_text": {
-    "message": "Highlighted in green + badge \"Allowed\": this domain is already on the allowlist. In the popup you'll see \"Remove Allow\"."
+    "message": "Highlighted in green: this domain is already on the allowlist. In the popup you'll see \"Remove Allow\". Temporary allows also show when they end."
   },
   "options_legend_btn_allow_title": {
     "message": "Allow"
@@ -245,12 +278,6 @@
   "options_help_tempallow": {
     "message": "How long \"Temp Allow\" temporarily allows a domain."
   },
-  "options_label_showallowstatus": {
-    "message": "Show allow status in popup"
-  },
-  "options_help_showallowstatus": {
-    "message": "Marks already allowed domains (badge \"Allowed\") and shows \"Remove Allow\" instead of \"Allow\"."
-  },
   "options_save": {
     "message": "Save"
   },
@@ -259,9 +286,6 @@
   },
   "options_footer_note": {
     "message": "Note: This extension does not read page contents. For page matching, it only uses hostnames of network resources (performance entries) in the current tab."
-  },
-  "manifest_description": {
-    "message": "Control Technitium DNS adblocking and inspect blocked domains per page."
   },
   "popup_generic_error": {
     "message": "Error"

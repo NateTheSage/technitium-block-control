@@ -1,7 +1,6 @@
 (() => {
   const SUPPORTED = ["en", "de"];
 
-  let currentLocale = "en";
   let catalog = {};
 
   function systemLocale() {
@@ -85,21 +84,18 @@
       pref === "system" ? systemLocale() : String(pref).toLowerCase();
     if (!SUPPORTED.includes(locale)) locale = "en";
 
-    currentLocale = locale;
     catalog = await loadCatalog(locale);
 
     try {
       document.documentElement.lang = locale;
     } catch {}
 
-    return { locale: currentLocale, pref };
+    return { locale, pref };
   }
 
   window.TAC_I18N = {
     init,
     t,
     localizePage,
-    getLocale: () => currentLocale,
-    getSupported: () => [...SUPPORTED],
   };
 })();

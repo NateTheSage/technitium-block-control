@@ -10,6 +10,7 @@ const refreshAllBtn = document.getElementById("refreshAll");
 const toggleSinceLoad = document.getElementById("toggleSinceLoad");
 const toggleOnlyHits = document.getElementById("toggleOnlyHits");
 
+const overdueNotice = document.getElementById("overdueNotice");
 const pageStatus = document.getElementById("pageStatus");
 const pageBlockedList = document.getElementById("pageBlockedList");
 const blockedList = document.getElementById("blockedList");
@@ -22,6 +23,11 @@ const t = (key, subs) => {
     return key;
   }
 };
+
+// Fehler aus dem Service Worker tragen, wenn möglich, einen Übersetzungsschlüssel.
+function errorText(res) {
+  return res.errorKey ? t(res.errorKey, res.errorArgs) : res.error;
+}
 
 const THEME_CYCLE = ["light", "gray", "dark"];
 const THEME_ICON = {
@@ -265,9 +271,15 @@ async function loadUiToggles() {
 async function refreshStatus() {
   const res = await send("status");
 
+  const overdue = res?.overdue || [];
+  overdueNotice.hidden = overdue.length === 0;
+  overdueNotice.textContent = overdue.length
+    ? t("popup_temp_allow_overdue", [overdue.join(", ")])
+    : "";
+
   if (res?.error) {
     state.classList.remove("status-on", "status-off");
-    state.textContent = res.error;
+    state.textContent = errorText(res);
     toggle.style.display = "none";
     return;
   }
@@ -358,6 +370,7 @@ function renderList(
   items,
   pageHost,
   allowedMap,
+  tempAllowedMap,
   typesByDomain,
   { onAllow, onRemoveAllow, onTempAllow },
 ) {
@@ -388,6 +401,17 @@ function renderList(
     count.className = "count";
     count.textContent = `${it.count}×`;
 
+    // Allow umgeht nur das Blocking von Technitium selbst, nicht das von Upstream-Servern.
+    const canAllow = it.kind === "blocked";
+    if (!canAllow) {
+      const key = it.kind === "upstream" ? "tag_upstream" : "tag_not_found";
+      const tag = document.createElement("span");
+      tag.className = "tag kind";
+      tag.textContent = t(key);
+      tag.title = t(`${key}_title`);
+      count.appendChild(tag);
+    }
+
     const dBase = baseDomain(it.domain);
     if (pageBase && dBase && pageBase !== dBase) {
       const tag = document.createElement("span");
@@ -414,21 +438,32 @@ function renderList(
     const isAllowed = !!allowedMap?.[normalizeDomain(it.domain)];
     if (isAllowed) row.classList.add("allowed");
 
-    const primaryBtn = document.createElement("button");
-    primaryBtn.className = "actionBtn";
-
-    if (isAllowed) {
-      primaryBtn.textContent = t("btn_remove_allow");
-      primaryBtn.onclick = () => onRemoveAllow(it.domain);
-    } else {
-      primaryBtn.textContent = t("btn_allow");
-      primaryBtn.onclick = () => onAllow(it.domain);
+    const tempUntil = tempAllowedMap?.[normalizeDomain(it.domain)];
+    if (isAllowed && tempUntil) {
+      const tag = document.createElement("span");
+      tag.className = "tag allowed temp";
+      tag.textContent = t("tag_temp_until", [fmtTime(tempUntil)]);
+      count.appendChild(tag);
     }
 
-    btnWrap.appendChild(primaryBtn);
+    // Eine temporäre Freigabe kann entfernt oder dauerhaft übernommen werden.
+    if (isAllowed) {
+      const btnRemove = document.createElement("button");
+      btnRemove.className = "actionBtn";
+      btnRemove.textContent = t("btn_remove_allow");
+      btnRemove.onclick = () => onRemoveAllow(it.domain);
+      btnWrap.appendChild(btnRemove);
+    }
+    if (isAllowed ? tempUntil : canAllow) {
+      const btnAllow = document.createElement("button");
+      btnAllow.className = "actionBtn";
+      btnAllow.textContent = t("btn_allow");
+      btnAllow.onclick = () => onAllow(it.domain);
+      btnWrap.appendChild(btnAllow);
+    }
 
     // Button für "Temporär Erlauben" nur anzeigen, wenn die Domain nicht bereits erlaubt ist.
-    if (!isAllowed) {
+    if (!isAllowed && canAllow) {
       const btnTemp = document.createElement("button");
       btnTemp.className = "actionBtn";
       btnTemp.textContent = t("btn_temp_allow");
@@ -452,7 +487,7 @@ async function refreshAll() {
     try {
       const res = await send(action, { domain, ...extra });
       if (res?.error) {
-        pageStatus.textContent = t("popup_error_prefix", [res.error]);
+        pageStatus.textContent = t("popup_error_prefix", [errorText(res)]);
         return false;
       }
       return true;
@@ -495,25 +530,21 @@ async function refreshAll() {
   const sinceLoad = toggleSinceLoad.checked;
 
   let blockedRes;
-  let logWindow = { sinceLoad, startIso: null, endIso: null, seconds: null };
+  // Ohne Angabe gilt der Zeitraum aus den Einstellungen.
+  const logWindow = sinceLoad
+    ? {
+        startIso: new Date(snapshot.pageStartEpoch - 2000).toISOString(),
+        endIso: new Date().toISOString(),
+      }
+    : {};
   try {
-    if (sinceLoad) {
-      const start = new Date(snapshot.pageStartEpoch - 2000).toISOString();
-      const end = new Date().toISOString();
-      logWindow.startIso = start;
-      logWindow.endIso = end;
-      blockedRes = await send("blockedList", { startIso: start, endIso: end });
-    } else {
-      const seconds = 120;
-      logWindow.seconds = seconds;
-      blockedRes = await send("blockedList", { seconds });
-    }
+    blockedRes = await send("blockedList", logWindow);
   } catch (e) {
     blockedRes = { error: e?.message || t("popup_generic_error") };
   }
 
   if (blockedRes?.error) {
-    pageStatus.textContent = t("popup_error_prefix", [blockedRes.error]);
+    pageStatus.textContent = t("popup_error_prefix", [errorText(blockedRes)]);
     pageBlockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
     blockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
     return;
@@ -554,19 +585,10 @@ async function refreshAll() {
       (it) => normalizeDomain(it.domain) === pageNorm,
     );
     if (!existsInAll) {
-      let extraRes;
-      if (logWindow.sinceLoad && logWindow.startIso && logWindow.endIso) {
-        extraRes = await send("blockedForDomain", {
-          domain: pageNorm,
-          startIso: logWindow.startIso,
-          endIso: logWindow.endIso,
-        });
-      } else {
-        extraRes = await send("blockedForDomain", {
-          domain: pageNorm,
-          seconds: logWindow.seconds || 120,
-        });
-      }
+      const extraRes = await send("blockedForDomain", {
+        domain: pageNorm,
+        ...logWindow,
+      });
 
       if (extraRes?.ok && extraRes.item) {
         allItems.push(extraRes.item);
@@ -582,15 +604,15 @@ async function refreshAll() {
   const allowStatusRes = await send("allowedStatusBatch", {
     domains: domainsForCheck,
   });
-  const allowedMap = allowStatusRes?.enabled
-    ? allowStatusRes.allowed || {}
-    : {};
+  const allowedMap = allowStatusRes?.allowed || {};
+  const tempAllowedMap = allowStatusRes?.tempAllowed || {};
 
   renderList(
     pageBlockedList,
     pageRelevant,
     pageTabHost || snapshot.pageHost,
     allowedMap,
+    tempAllowedMap,
     typesByDomain,
     {
       onAllow: (d) =>
@@ -608,6 +630,7 @@ async function refreshAll() {
       allItems,
       pageTabHost || snapshot.pageHost,
       allowedMap,
+      tempAllowedMap,
       typesByDomain,
       {
         onAllow: (d) =>

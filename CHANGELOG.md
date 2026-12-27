@@ -4,7 +4,36 @@ All notable changes to this project will be documented in this file.
 
 The format is based on **Keep a Changelog**, and this project follows **Semantic Versioning** where possible.
 
-## [0.3.2] - 2024-05-21
+## [0.4.0] - 2026-12-27
+### Added
+- Automated browser tests against a mock Technitium server, run in GitHub Actions.
+- The popup shows when a temporary allow ends, and offers **Allow** to make it permanent.
+- The popup shows temporary allows that have expired but could not be removed yet.
+
+- Entries in the blocked lists are labelled **upstream** (blocked by an upstream DNS server) or **not found** (the domain doesn't exist, or an upstream server hides it). They no longer offer **Allow**, which has no effect on them.
+
+### Fixed
+- The popup now uses the log window from the settings instead of always 120 seconds.
+- Blocked domains are no longer missing from the list when the device makes many other DNS queries.
+- Devices that reach the DNS server over both IPv4 and IPv6 now see the entries of all detected addresses.
+- A changed client IP address is detected after 5 minutes instead of 24 hours.
+- Error messages from the background service now appear in the selected language instead of always in German.
+- The options page no longer claims that blocking is controlled per client. Switching blocking off and allowing domains affect every device that uses the DNS server.
+- Removing an expired temporary allow is now retried until it succeeds. Previously, one failed attempt could leave the domain allowed permanently.
+- Making a temporary allow permanent, or removing it, now cancels its timer.
+- **Temp Allow** no longer removes an allow entry that already existed.
+- Temporarily allowing several domains at the same time no longer loses some of the timers.
+- A domain is no longer shown as allowed when only one of its subdomains is.
+- Pauses started or changed outside the extension (e.g. in the web console) are shown correctly and no longer cut short.
+
+### Changed
+- The Technitium server alone ends a blocking pause; the extension no longer sets its own timer for it.
+- **Temp Allow** now requires the **Allowed: View** permission.
+- Client IP detection looks up a name under `home.arpa`, instead of `example.com`. Technitium 15.3 and newer answer it themselves by default, so the lookup no longer leaves your network.
+- The API token is sent in the `Authorization` header instead of the URL, where it could end up in logs. Technitium versions before 15 only accept it in the URL, so the extension falls back to that for them.
+- API requests time out after 25 seconds.
+
+## [0.3.2] - 2026-03-03
 ### Changed
 - The "Show Allow Status" feature is now permanently enabled to improve user experience. The corresponding option has been removed from the settings page.
 - All source code comments have been translated to German to improve maintainability.
