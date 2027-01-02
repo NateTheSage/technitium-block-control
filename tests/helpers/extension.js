@@ -1,44 +1,31 @@
-// Loads the unpacked extension in Chromium, connected to a mock Technitium server.
+// Loads the extension in a browser, connected to a mock Technitium server.
+// TAC_BROWSER=firefox runs the tests in Firefox instead of Chromium.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { chromium } = require("playwright");
 const { startMockTechnitium } = require("./mockTechnitium.js");
 
-const EXTENSION_DIR = path.resolve(__dirname, "../..");
+const startBrowser =
+  process.env.TAC_BROWSER === "firefox"
+    ? require("./firefox.js").startFirefox
+    : require("./chromium.js").startChromium;
 
 // Without `names`, one server is set up in the format used until 0.4.0.
-async function launch(t, { names } = {}) {
+async function launch(t, { names, firefoxPrefs } = {}) {
   const servers = await Promise.all((names || [""]).map(startMockTechnitium));
   const [server] = servers;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "tac-test-"));
-  let context;
+  let browser;
   t.after(async () => {
-    await context?.close();
+    await browser?.close();
     await Promise.all(servers.map((s) => s.close()));
     fs.rmSync(profile, { recursive: true, force: true });
   });
 
-  context = await chromium.launchPersistentContext(profile, {
-    channel: "chromium",
-    headless: true,
-    locale: "en-US",
-    args: [
-      `--disable-extensions-except=${EXTENSION_DIR}`,
-      `--load-extension=${EXTENSION_DIR}`,
-      // Keeps the client IP probe from leaving the machine.
-      "--no-proxy-server",
-      "--host-resolver-rules=MAP *.home.arpa ~NOTFOUND",
-    ],
-  });
+  browser = await startBrowser(profile, firefoxPrefs);
+  const { origin } = browser;
 
-  context.setDefaultTimeout(5000);
-
-  const worker =
-    context.serviceWorkers()[0] || (await context.waitForEvent("serviceworker"));
-  const origin = `chrome-extension://${worker.url().split("/")[2]}`;
-
-  const page = await context.newPage();
+  const page = await browser.newPage();
   await page.goto(`${origin}/options/options.html`);
   await page.evaluate(
     (settings) => chrome.storage.local.set({ ...settings, uiLanguage: "en" }),
@@ -55,10 +42,11 @@ async function launch(t, { names } = {}) {
   );
 
   return {
+    origin,
     server,
     servers,
     async openOptions() {
-      const options = await context.newPage();
+      const options = await browser.newPage();
       await options.goto(`${origin}/options/options.html`);
       await options.locator(".server").first().waitFor();
       return options;
@@ -73,16 +61,9 @@ async function launch(t, { names } = {}) {
 
     // Opens the popup in a tab, as if it had been opened on the mock server's /page.
     async openPopup() {
-      const site = await context.newPage();
+      const site = await browser.newPage();
       await site.goto(`${server.baseUrl}/page`);
-      const popup = await context.newPage();
-      await popup.addInitScript(() => {
-        const query = chrome.tabs.query.bind(chrome.tabs);
-        chrome.tabs.query = async () =>
-          (await query({})).filter((tab) => tab.url?.endsWith("/page"));
-      });
-      await popup.goto(`${origin}/popup/popup.html`);
-      return popup;
+      return browser.openPopup();
     },
   };
 }

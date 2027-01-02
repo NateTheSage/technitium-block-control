@@ -3,12 +3,15 @@
   "private": true,
   "license": "GPL-3.0-only",
   "scripts": {
-    "test": "node --test --test-concurrency=3 --test-reporter=spec \"tests/*.test.js\""
+    "test": "node --test --test-concurrency=${TAC_CONCURRENCY:-3} --test-reporter=spec \"tests/*.test.js\"",
+    "test:firefox": "TAC_BROWSER=firefox npm test",
+    "build:firefox": "node scripts/buildFirefox.js"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.63.0",
+    "selenium-webdriver": "4.55.0"
   }
 }

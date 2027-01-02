@@ -42,6 +42,14 @@ Zuerst, installiere Query Logs (Sqlite) aus dem Technitium Appstore. Klick auf A
 5. Klicke auf **"Entpackte Erweiterung laden"**.
 6. Wähle den Ordner aus, in dem die `manifest.json` liegt.
 
+### Firefox (experimentell, ab Version 140)
+
+1. Erzeuge die Firefox-Version mit `npm run build:firefox` (benötigt Node.js). Sie liegt danach in `dist/firefox`.
+2. Öffne `about:debugging#/runtime/this-firefox` und klicke auf **Temporäres Add-on laden…**.
+3. Wähle `dist/firefox/manifest.json` aus.
+
+Firefox entfernt temporäre Add-ons und ihre Einstellungen beim Beenden. Noch laufende temporäre Freigaben bleiben dann auf dem Server bestehen, entferne sie also vorher. Für eine dauerhafte Installation ist eine von Mozilla signierte Version nötig, die es noch nicht gibt.
+
 ## ⚙️ Konfiguration
 
 Nach der Installation muss die Extension mit deinem Technitium Server verbunden werden:

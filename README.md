@@ -44,6 +44,14 @@ As the extension is not yet available in the Chrome Web Store, it must be instal
 5. Click **"Load unpacked"**.
 6. Select the folder containing `manifest.json`.
 
+### Firefox (experimental, version 140 or newer)
+
+1. Create the Firefox version with `npm run build:firefox` (requires Node.js). It is written to `dist/firefox`.
+2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
+3. Select `dist/firefox/manifest.json`.
+
+Firefox removes temporary add-ons and their settings when it closes. Temporary allows that are still running then stay on the server, so remove them first. A permanent installation needs a version signed by Mozilla, which doesn't exist yet.
+
 ## ⚙️ Configuration
 
 After installing, connect the extension to your Technitium server:

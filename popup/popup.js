@@ -413,6 +413,13 @@ async function collectPageSnapshot(tabId) {
 
 // ===== UI-Rendering =====
 
+function showEmpty(container, key) {
+  const el = document.createElement("div");
+  el.className = "empty";
+  el.textContent = t(key);
+  container.replaceChildren(el);
+}
+
 function renderList(
   container,
   items,
@@ -421,10 +428,10 @@ function renderList(
   typesByDomain,
   { onAllow, onRemoveAllow, onTempAllow },
 ) {
-  container.innerHTML = "";
+  container.replaceChildren();
 
   if (!items || items.length === 0) {
-    container.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
+    showEmpty(container, "popup_empty");
     return;
   }
 
@@ -550,8 +557,8 @@ async function refreshAll() {
   const tab = await getActiveTab();
   if (!tab || isRestrictedUrl(tab.url)) {
     pageStatus.textContent = t("popup_page_cannot_analyze");
-    pageBlockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
-    blockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
+    showEmpty(pageBlockedList, "popup_empty");
+    showEmpty(blockedList, "popup_empty");
     return;
   }
 
@@ -602,8 +609,8 @@ async function refreshAll() {
 
   if (blockedRes?.error) {
     pageStatus.textContent = t("popup_error_prefix", [errorText(blockedRes)]);
-    pageBlockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
-    blockedList.innerHTML = `<div class="empty">${t("popup_empty")}</div>`;
+    showEmpty(pageBlockedList, "popup_empty");
+    showEmpty(blockedList, "popup_empty");
     return;
   }
 
@@ -675,7 +682,7 @@ async function refreshAll() {
   if (!toggleOnlyHits.checked) {
     renderList(blockedList, allItems, pageHost, allowStatus, typesByDomain, actions);
   } else {
-    blockedList.innerHTML = `<div class="empty">${t("popup_hidden_only_hits")}</div>`;
+    showEmpty(blockedList, "popup_hidden_only_hits");
   }
 }
 

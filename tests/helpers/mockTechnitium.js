@@ -32,6 +32,7 @@ async function startMockTechnitium() {
     cluster: null, // set by joinCluster
     permissions: null, // { Section: { canView, canModify, canDelete } }
     closed: false,
+    page: "<h1>Test page</h1>", // the site the popup is opened on
     blocking: true,
     pausedUntil: null,
     allowed: new Set(),
@@ -183,7 +184,7 @@ async function startMockTechnitium() {
     }
     if (url.pathname === "/page") {
       res.setHeader("content-type", "text/html");
-      res.end("<h1>Test page</h1>");
+      res.end(mock.page);
       return;
     }
 

@@ -30,3 +30,22 @@ test("allow and remove allow update the server", async (t) => {
   await ext.send({ action: "removeAllowDomain", domain: "ads.test" });
   assert.deepEqual([...ext.server.allowed], []);
 });
+
+test("servers on plain http work under a normal host name", async (t) => {
+  const ext = await launch(t);
+  // Unlike 127.0.0.1, browsers don't treat this address as secure.
+  const baseUrl = ext.server.baseUrl.replace("127.0.0.1", "dns.test");
+  await ext.storageSet({ baseUrl });
+  assert.equal((await ext.send({ action: "status" })).error, undefined);
+});
+
+test("blocked domains the page loads from are listed separately", async (t) => {
+  const ext = await launch(t);
+  ext.server.page = '<script src="http://cdn.ads.test:47811/ad.js"></script>';
+  ext.server.logEntries = [blocked("ads.test"), blocked("other.test")];
+  const popup = await ext.openPopup();
+  const rows = popup.locator("#pageBlockedList .rowItem");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.first().innerText(), /ads\.test[^]*JS/);
+});

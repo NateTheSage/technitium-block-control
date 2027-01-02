@@ -161,6 +161,14 @@ async function findBlocked(nodes, query) {
   };
 }
 
+// Firefox beendet das Hintergrundskript nach 30 Sekunden ohne API-Aufruf, auch wenn eine Antwort
+// noch aussteht. Daher halten wir es wach, solange eine Nachricht bearbeitet wird.
+const KEEP_ALIVE_MS = 10 * 1000;
+function keepAlive() {
+  const timer = setInterval(() => chrome.alarms.getAll(), KEEP_ALIVE_MS);
+  return () => clearInterval(timer);
+}
+
 function invalidDomain() {
   return localizedError("error_invalid_domain", "Invalid domain");
 }
@@ -168,6 +176,7 @@ function invalidDomain() {
 // ===== Nachrichten-Listener =====
 // Behandelt eingehende Nachrichten von anderen Teilen der Extension (z.B. dem Popup).
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const release = keepAlive();
   (async () => {
     try {
       if (msg.action === "status") {
@@ -301,7 +310,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         failures: describeFailures(e.failures),
       });
     }
-  })();
+  })().finally(release);
 
   return true;
 });

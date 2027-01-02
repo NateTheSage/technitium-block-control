@@ -11,11 +11,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - if: matrix.browser == 'chromium'
+        run: npx playwright install --with-deps chromium
+      # Firefox and geckodriver are part of the runner image.
       - run: npm test
+        env:
+          TAC_BROWSER: ${{ matrix.browser }}

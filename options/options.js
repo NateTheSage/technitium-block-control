@@ -185,6 +185,7 @@ function describeTest(result) {
 
 function describeDevice(device) {
   if (!device) return [];
+  if (device.bypassed) return [[false, t("options_test_device_bypassed")]];
   if (device.ips) return [[true, t("options_test_device_ok", [device.ips.join(", ")])]];
   const text =
     device.errorKey === "error_client_ip"

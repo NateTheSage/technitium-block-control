@@ -55,16 +55,33 @@ async function testServer(server) {
   }
 }
 
-// Liefert { servers: [...], device: { ips } | { error } | null }.
+// Firefox fragt bei eigenem verschlüsseltem DNS den normalen DNS-Server nur, wenn es einen Namen
+// dort nicht findet. Die Probe käme dann trotz Umgehung an, daher fragen wir Firefox direkt.
+async function usesOwnDns() {
+  const { dns } = globalThis.browser || {};
+  if (!dns) return false;
+  try {
+    return (await dns.resolve("example.com", ["bypass_cache"])).isTRR;
+  } catch {
+    return false;
+  }
+}
+
+async function testDevice(nodes) {
+  try {
+    const ips = await probeClientIps(nodes);
+    return { ips, bypassed: await usesOwnDns() };
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+// Liefert { servers: [...], device: { ips, bypassed } | { error } | null }.
 // `device` sagt, ob die DNS-Anfragen dieses Browsers bei den Servern ankommen.
 export async function testServers(servers) {
   const results = await Promise.all(servers.map(testServer));
   if (results.every((r) => r.error)) return { servers: results, device: null };
 
   const { nodes } = await getNetwork(servers, { refresh: true });
-  const device = await probeClientIps(nodes).then(
-    (ips) => ({ ips }),
-    (e) => errorResponse(e),
-  );
-  return { servers: results, device };
+  return { servers: results, device: await testDevice(nodes) };
 }

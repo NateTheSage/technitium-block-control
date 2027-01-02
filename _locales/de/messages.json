@@ -278,8 +278,11 @@
   "options_test_device_ok": {
     "message": "Dieser Browser nutzt diese Server für DNS (sichtbar als $1)"
   },
+  "options_test_device_bypassed": {
+    "message": "Firefox nutzt ein eigenes verschlüsseltes DNS und umgeht deine Server. Schalte „DNS über HTTPS“ in den Datenschutz-Einstellungen von Firefox aus."
+  },
   "options_test_device_missing": {
-    "message": "Kein Server hat die DNS-Anfrage dieses Browsers gesehen. Vermutlich nutzt er einen anderen DNS-Server. Prüfe „Sicheres DNS verwenden“ in den Browser-Einstellungen, ein eventuelles VPN und den auf diesem Gerät eingestellten DNS-Server."
+    "message": "Kein Server hat die DNS-Anfrage dieses Browsers gesehen. Vermutlich nutzt er einen anderen DNS-Server. Prüfe „Sicheres DNS verwenden“ in den Browser-Einstellungen („DNS über HTTPS“ in Firefox), ein eventuelles VPN und den auf diesem Gerät eingestellten DNS-Server."
   },
   "options_label_baseurl": {
     "message": "Technitium URL"

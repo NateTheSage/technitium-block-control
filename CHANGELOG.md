@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on **Keep a Changelog**, and this project follows **Semantic Versioning** where possible.
 
+## [Unreleased]
+### Added
+- Experimental support for Firefox 140 and newer, built from the same code with `npm run build:firefox`.
+- In Firefox, **Test connection** detects when Firefox's own encrypted DNS bypasses your servers.
+
 ## [0.5.0] - 2027-01-02
 ### Added
 - Support for several Technitium servers in the same network. Their query logs are combined, and every change applies to all of them. If a server is unreachable, the others keep working and the popup names it.

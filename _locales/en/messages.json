@@ -278,8 +278,11 @@
   "options_test_device_ok": {
     "message": "This browser uses these servers for DNS (seen as $1)"
   },
+  "options_test_device_bypassed": {
+    "message": "Firefox uses its own encrypted DNS and bypasses your servers. Turn off \"DNS over HTTPS\" in the Firefox privacy settings."
+  },
   "options_test_device_missing": {
-    "message": "No server saw this browser's DNS lookup. It probably uses a different DNS server. Check \"Use secure DNS\" in the browser settings, any VPN, and the DNS server set on this device."
+    "message": "No server saw this browser's DNS lookup. It probably uses a different DNS server. Check the secure DNS setting of your browser (\"DNS over HTTPS\" in Firefox), any VPN, and the DNS server set on this device."
   },
   "options_label_baseurl": {
     "message": "Technitium URL"
