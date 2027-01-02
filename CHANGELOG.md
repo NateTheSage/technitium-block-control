@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on **Keep a Changelog**, and this project follows **Semantic Versioning** where possible.
 
+## [0.5.0] - 2027-01-02
+### Added
+- Support for several Technitium servers in the same network. Their query logs are combined, and every change applies to all of them. If a server is unreachable, the others keep working and the popup names it.
+- Support for Technitium clusters. One server in the settings is enough: the others are found automatically. Independent servers and clusters can be combined.
+- **Test connection** in the settings checks the API token, its permissions, and whether the browser uses these servers for DNS.
+- The popup shows when blocking or an allow entry differs between servers.
+- Failed actions, such as switching blocking off, are now reported in the popup.
+
+### Fixed
+- Replacing the query logging app, or switching to another server, no longer breaks the blocked list.
+
+### Changed
+- Temporary allows are tracked per server. Removing a server ends its temporary allows first.
+- Unreachable servers are detected after 3 seconds.
+- Settings are stored in a new format. Existing settings are carried over, and the old connection settings are kept in case you return to 0.4.0. Let temporary allows run out before you do.
+
 ## [0.4.0] - 2026-12-27
 ### Added
 - Automated browser tests against a mock Technitium server, run in GitHub Actions.

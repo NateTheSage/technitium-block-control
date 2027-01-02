@@ -4,7 +4,7 @@ Zur englischen README: [../README.md](../README.md)
 
 > Eine leistungsstarke Browser-Extension für Chrome & Vivaldi zur Steuerung der Block-Funktion des [Technitium DNS Servers](https://technitium.com/dns/).
 
-![Version](https://img.shields.io/badge/version-0.4.0-blue.svg) ![Manifest](https://img.shields.io/badge/manifest-V3-success.svg) ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
+![Version](https://img.shields.io/badge/version-0.5.0-blue.svg) ![Manifest](https://img.shields.io/badge/manifest-V3-success.svg) ![License](https://img.shields.io/badge/License-GPLv3-blue.svg)
 
 **Technitium Adblock Control (TAC)** verbindet deinen Browser live mit deinem Technitium DNS-Server. Du kannst DNS-Blocking global steuern, Query-Logs in Echtzeit einsehen und geblockte Domains kontextbezogen zur aktuell geöffneten Webseite freigeben (oder Freigaben wieder entfernen).
 
@@ -51,7 +51,10 @@ Nach der Installation muss die Extension mit deinem Technitium Server verbunden 
 3. **API Token:**
    * Im Technitium Web-Panel: `Username` → `Create API Token`.
    * Token/User mit ausreichenden Rechten für Settings, Logs und Allowlist erstellen.
-4. Speichern.
+4. **Mehrere Server im selben Netzwerk?** Klicke für jeden auf **Server hinzufügen**. Die Extension behandelt sie wie einen: Sie fasst ihre Query Logs zusammen und wendet jede Änderung auf allen an. Ist ein Server nicht erreichbar, funktionieren die übrigen weiter und das Popup weist darauf hin.
+   * **Cluster:** Ein Server genügt, die übrigen werden automatisch gefunden. Ein zweiter dient als Reserve, falls der erste ausfällt. Freigaben benötigen den Primary; die übrigen Server übernehmen sie in etwa 10 Sekunden.
+5. **Verbindung testen** prüft das API-Token, seine Rechte und ob dein Browser diese Server wirklich für DNS nutzt.
+6. Speichern.
 
 ---
 
@@ -105,7 +108,7 @@ Jeder `PerformanceResourceTiming`-Eintrag enthält einen `initiatorType` (z. B. 
 
 **Wo werden Daten gespeichert?**
 
-- Die Konfiguration (Basis-URL deines Technitium-Servers, API-Token, UI-Einstellungen, Temp-Allow-Regeln, erkannte Client-IP-Adressen, Query-Log-App) wird ausschließlich lokal in `chrome.storage.local` des Browsers gespeichert.
+- Die Konfiguration (Namen, URLs und API-Token deiner Server, UI-Einstellungen, Temp-Allow-Regeln, erkannte Client-IP-Adressen) wird ausschließlich lokal in `chrome.storage.local` des Browsers gespeichert.
 - Es werden **keine Daten** an Dritte oder fremde Server übertragen - nur an den von dir konfigurierten Technitium-DNS-Server. Die Anfrage zur Erkennung der Client-IP geht wie jede andere DNS-Anfrage an deinen DNS-Server.
 
 **Berechtigungen & Zugriff auf Websites**

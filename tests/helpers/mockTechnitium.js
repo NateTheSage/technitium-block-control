@@ -14,8 +14,24 @@ const RESPONSE_TYPES = [
   "UpstreamBlockedCached",
 ];
 
+// Turns mocks into a cluster; the first one is the primary. Allowed domains reach the others
+// only through sync(), because real servers take several seconds.
+function joinCluster(mocks, domain = "lab.test") {
+  mocks.forEach((mock, i) => {
+    mock.cluster = { domain, name: `n${i + 1}.${domain}`, mocks };
+  });
+  return {
+    sync() {
+      for (const mock of mocks.slice(1)) mock.allowed = new Set(mocks[0].allowed);
+    },
+  };
+}
+
 async function startMockTechnitium() {
   const mock = {
+    cluster: null, // set by joinCluster
+    permissions: null, // { Section: { canView, canModify, canDelete } }
+    closed: false,
     blocking: true,
     pausedUntil: null,
     allowed: new Set(),
@@ -23,6 +39,8 @@ async function startMockTechnitium() {
     probes: [], // hostnames looked up to detect them
     logEntries: [],
     token: "token",
+    loggerClass: "QueryLogsSqlite.App",
+    hanging: false,
     acceptsHeader: true, // false: like Technitium before version 15
     requests: [], // { path, params, header }
     failing: new Map(), // API path -> "down" (HTTP 500) | "denied" (API error)
@@ -46,6 +64,9 @@ async function startMockTechnitium() {
   }
 
   function queryLogs(p) {
+    if (p.get("classPath") !== mock.loggerClass) {
+      throw new Error("DNS application was not found.");
+    }
     const qname = p.get("qname");
     if (qname?.startsWith("tac-probe-")) {
       if (!mock.probes.includes(qname)) mock.probes.push(qname);
@@ -82,7 +103,39 @@ async function startMockTechnitium() {
       .slice(0, Number(p.get("entriesPerPage")));
   }
 
+  function clusterInfo() {
+    if (!mock.cluster) return { clusterInitialized: false };
+    const { domain, mocks } = mock.cluster;
+    return {
+      clusterInitialized: true,
+      clusterDomain: domain,
+      clusterNodes: mocks.map((m, i) => ({
+        name: m.cluster.name,
+        type: i === 0 ? "Primary" : "Secondary",
+        state: m === mock ? "Self" : m.closed ? "Unreachable" : "Connected",
+      })),
+    };
+  }
+
+  // The cluster member that has to answer; like the real server, it depends on the path.
+  function answeringMock(path, node) {
+    if (!mock.cluster) return mock;
+    const { mocks } = mock.cluster;
+    if (/^\/api\/allowed\/(add|delete)$/.test(path)) return mocks[0];
+    if (path === "/api/user/session/get" || !node) return mock;
+    const found = mocks.find((m) => m.cluster.name === node);
+    if (!found) throw new Error("No such node exists in the Cluster by name: " + node);
+    return found;
+  }
+
   const handlers = {
+    "/api/user/session/get": () => ({
+      info: {
+        version: "15.6.2",
+        ...clusterInfo(),
+        ...(mock.permissions ? { permissions: mock.permissions } : {}),
+      },
+    }),
     "/api/settings/get": () => ({
       enableBlocking: mock.blocking,
       ...(!mock.blocking && mock.pausedUntil > Date.now()
@@ -104,7 +157,7 @@ async function startMockTechnitium() {
       apps: [
         {
           name: "Query Logs (Sqlite)",
-          dnsApps: [{ classPath: "QueryLogsSqlite.App", isQueryLogger: true }],
+          dnsApps: [{ classPath: mock.loggerClass, isQueryLogger: true }],
         },
       ],
     }),
@@ -121,11 +174,30 @@ async function startMockTechnitium() {
     "/api/logs/query": (p) => ({ entries: queryLogs(p) }),
   };
 
-  const server = http.createServer(async (req, res) => {
+  mock.handle = async (req, res) => {
     const url = new URL(req.url, "http://localhost");
+    if (mock.hanging) return; // accepts the connection, never answers
+    if (req.method === "HEAD") {
+      res.end(); // reachability check
+      return;
+    }
     if (url.pathname === "/page") {
       res.setHeader("content-type", "text/html");
       res.end("<h1>Test page</h1>");
+      return;
+    }
+
+    let target;
+    try {
+      target = answeringMock(url.pathname, url.searchParams.get("node"));
+      if (target.closed) throw new Error("No route to host");
+    } catch (e) {
+      const { name } = mock.cluster;
+      res.end(JSON.stringify({ server: name, status: "error", errorMessage: e.message }));
+      return;
+    }
+    if (target !== mock) {
+      await target.handle(req, res);
       return;
     }
 
@@ -153,21 +225,25 @@ async function startMockTechnitium() {
       if (failure === "denied") throw new Error("Access was denied.");
       body =
         token === mock.token
-          ? { status: "ok", response: handler(url.searchParams) }
+          ? url.pathname === "/api/user/session/get"
+            ? { status: "ok", ...handler() }
+            : { status: "ok", response: handler(url.searchParams) }
           : { status: "invalid-token", errorMessage: "Invalid token." };
     } catch (e) {
       body = { status: "error", errorMessage: e.message };
     }
-    res.end(JSON.stringify(body));
-  });
+    res.end(JSON.stringify({ server: mock.cluster?.name, ...body }));
+  };
+  const server = http.createServer((req, res) => mock.handle(req, res));
 
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   mock.baseUrl = `http://127.0.0.1:${server.address().port}`;
   mock.close = () => {
+    mock.closed = true;
     server.closeAllConnections();
     return new Promise((r) => server.close(r));
   };
   return mock;
 }
 
-module.exports = { startMockTechnitium, CLIENT_IP };
+module.exports = { joinCluster, startMockTechnitium, CLIENT_IP };

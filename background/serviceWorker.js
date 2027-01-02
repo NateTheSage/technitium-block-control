@@ -5,12 +5,18 @@ import {
   getDnsSettings,
   setEnableBlocking,
   temporaryDisableBlocking,
-  listApps,
-  queryLogs,
 } from "./technitiumApi.js";
-import { findBlocked, normalizeDomain } from "./blockedLog.js";
+import {
+  aggregateBlocked,
+  normalizeDomain,
+  queryBlocked,
+} from "./blockedLog.js";
 import { getClientIps } from "./clientIps.js";
 import { errorResponse, localizedError } from "./errors.js";
+import { testServers } from "./connectionTest.js";
+import { getNetwork } from "./network.js";
+import { withQueryLogger } from "./queryLogger.js";
+import { describeFailures, onAllServers, requireServers } from "./servers.js";
 import {
   addTempAllow,
   allowPermanently,
@@ -19,10 +25,9 @@ import {
   isCleanupAlarm,
   isDomainAllowed,
   removeAllow,
+  replaceServers,
   restoreTempAllows,
 } from "./tempAllow.js";
-
-const QUERY_LOGGER_CACHE_KEY = "queryLoggerApp"; // Zwischenspeicher für die Query Logger App { name, classPath }
 
 const TEMP_ALLOW_MINUTES_KEY = "tempAllowMinutes";
 const LOG_WINDOW_SECONDS_KEY = "logWindowSeconds";
@@ -35,6 +40,7 @@ async function restoreScheduledState() {
     "blockingTempUntil",
     "clientIpAddress",
     "clientIpDetectedAt",
+    "queryLoggerApp",
   ]);
 
   await restoreTempAllows();
@@ -64,45 +70,6 @@ async function getOptionNumber(key, defaultValue) {
   return defaultValue;
 }
 
-async function getCachedQueryLogger() {
-  const data = await chrome.storage.local.get(QUERY_LOGGER_CACHE_KEY);
-  const q = data[QUERY_LOGGER_CACHE_KEY];
-  if (q?.name && q?.classPath) return q;
-  return null;
-}
-
-async function setCachedQueryLogger(app) {
-  await chrome.storage.local.set({ [QUERY_LOGGER_CACHE_KEY]: app });
-}
-
-async function detectQueryLoggerApp() {
-  const cached = await getCachedQueryLogger();
-  if (cached) return cached;
-
-  const res = await listApps();
-  const apps = res.response?.apps || [];
-
-  for (const app of apps) {
-    const dnsApps = app.dnsApps || [];
-    for (const da of dnsApps) {
-      if (da.isQueryLogger) {
-        const found = { name: app.name, classPath: da.classPath };
-        await setCachedQueryLogger(found);
-        return found;
-      }
-    }
-  }
-
-  throw localizedError("error_no_query_logger", "No query logging app found");
-}
-
-async function findOwnClientIps(app) {
-  return getClientIps(async (qname, startIso) => {
-    const res = await queryLogs({ ...app, qname, startIso });
-    return res.response?.entries || [];
-  });
-}
-
 // Zeitraum aus der Nachricht, sonst die in den Einstellungen gewählten letzten Sekunden.
 async function getLogWindow({ startIso, endIso }) {
   if (startIso && endIso) return { startIso, endIso };
@@ -114,35 +81,84 @@ async function getLogWindow({ startIso, endIso }) {
   };
 }
 
-// Führt eine Batch-Überprüfung für mehrere Domains mit begrenzter Parallelität durch.
-async function allowedStatusBatch(domains) {
-  const list = (domains || []).map(normalizeDomain).filter(Boolean);
-  const unique = Array.from(new Set(list));
+async function areDomainsAllowed(server, domains) {
+  const allowed = {};
+  const pending = [...domains];
+  const worker = async () => {
+    while (pending.length > 0) {
+      const domain = pending.pop();
+      allowed[domain] = await isDomainAllowed(server, domain);
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  return allowed;
+}
+
+// Liefert { allowed, partlyAllowed, tempAllowed }. `allowed` gilt nur, wenn die Domain auf
+// allen erreichbaren Servern erlaubt ist, sonst nennt `partlyAllowed` die Server.
+// Im Cluster zählt der Primary, die übrigen Knoten folgen von selbst.
+async function allowedStatusBatch(groups, domains) {
+  const unique = [...new Set(domains.map(normalizeDomain).filter(Boolean))];
+
+  let results = [];
+  try {
+    ({ results } = await onAllServers(groups, (server) =>
+      areDomainsAllowed(server, unique),
+    ));
+  } catch (e) {
+    // Ohne "Allowed: View" bleibt der Status unbekannt, das Popup funktioniert trotzdem.
+    console.warn("[Technitium] Allow status unavailable:", e);
+  }
 
   const allowed = {};
-  const concurrency = 5;
-  let idx = 0;
-
-  async function worker() {
-    while (idx < unique.length) {
-      const i = idx++;
-      const d = unique[i];
-      try {
-        allowed[d] = await isDomainAllowed(d);
-      } catch (_) {
-        allowed[d] = false;
-      }
+  const partlyAllowed = {};
+  for (const domain of unique) {
+    const on = results.filter(({ value }) => value[domain]);
+    allowed[domain] = on.length > 0 && on.length === results.length;
+    if (on.length > 0 && !allowed[domain]) {
+      partlyAllowed[domain] = on.map(({ server }) => server.name);
     }
   }
 
-  const workers = Array.from(
-    { length: Math.min(concurrency, unique.length) },
-    () => worker(),
-  );
-  await Promise.all(workers);
-
   const { active } = await getTempAllows();
-  return { allowed, tempAllowed: active };
+  return { allowed, partlyAllowed, tempAllowed: active };
+}
+
+async function getStatus() {
+  const { nodes } = await getNetwork(await requireServers(), { refresh: true });
+  const { results, failures } = await onAllServers(nodes, async (server) => {
+    const { response } = await getDnsSettings(server);
+    // Der Server liefert das Ende einer Pause, egal wo sie gestartet wurde.
+    const tempUntil = Date.parse(response?.temporaryDisableBlockingTill);
+    return {
+      enableBlocking: !!response?.enableBlocking,
+      tempUntil: Number.isFinite(tempUntil) ? tempUntil : null,
+    };
+  });
+
+  const off = results.filter(({ value }) => !value.enableBlocking);
+  // Ein Ende nennen wir nur, wenn alle abgeschalteten Server von selbst zurückkehren.
+  const ends = off.map(({ value }) => value.tempUntil);
+  return {
+    enableBlocking: off.length === 0,
+    offOnlyOn:
+      off.length < results.length
+        ? off.map(({ server }) => server.name)
+        : [],
+    tempUntil: ends.length > 0 && ends.every(Boolean) ? Math.max(...ends) : null,
+    failures: describeFailures(failures),
+  };
+}
+
+// Fragt alle Server ab und fasst die Einträge zusammen.
+async function findBlocked(nodes, query) {
+  const { results, failures } = await onAllServers(nodes, (server) =>
+    withQueryLogger(server, (app) => queryBlocked(server, { ...query, app })),
+  );
+  return {
+    items: aggregateBlocked(results.flatMap(({ value }) => value)),
+    failures: describeFailures(failures),
+  };
 }
 
 function invalidDomain() {
@@ -155,61 +171,64 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
       if (msg.action === "status") {
-        let settings;
-        try {
-          settings = (await getDnsSettings()).response || {};
-        } catch (e) {
-          const { overdue } = await getTempAllows();
-          sendResponse({ ...errorResponse(e), overdue });
-          return;
-        }
-
+        const status = await getStatus().catch((e) => ({
+          ...errorResponse(e),
+          failures: describeFailures(e.failures),
+        }));
         await cleanUpTempAllows();
         const { overdue } = await getTempAllows();
-
-        // Der Server liefert das Ende einer Pause, egal wo sie gestartet wurde.
-        const tempUntil = Date.parse(settings.temporaryDisableBlockingTill);
-
-        sendResponse({
-          ok: true,
-          enableBlocking: !!settings.enableBlocking,
-          tempUntil: Number.isFinite(tempUntil) ? tempUntil : null,
-          overdue,
-        });
+        sendResponse({ ok: !status.error, ...status, overdue });
         return;
       }
 
+      // Speichern ist auch ohne eingerichteten Server möglich.
+      if (msg.action === "saveServers") {
+        const leftover = await replaceServers(msg.servers, !!msg.force);
+        sendResponse({ ok: leftover.length === 0, leftover });
+        return;
+      }
+
+      if (msg.action === "testServers") {
+        sendResponse({ ok: true, ...(await testServers(msg.servers)) });
+        return;
+      }
+
+      const { nodes, groups } = await getNetwork(await requireServers());
+      // Im Cluster gelten Freigaben auf den übrigen Knoten erst nach einigen Sekunden.
+      const respondAllow = (res, extra) =>
+        respond(res, {
+          syncing: res.results.some(({ server }) => server.nodes.length > 1),
+          ...extra,
+        });
+      const respond = ({ failures }, extra) =>
+        sendResponse({ ok: true, failures: describeFailures(failures), ...extra });
+
       if (msg.action === "enable") {
-        await setEnableBlocking(true);
-        sendResponse({ ok: true });
+        respond(await onAllServers(nodes, (s) => setEnableBlocking(s, true)));
         return;
       }
 
       if (msg.action === "disable") {
-        await setEnableBlocking(false);
-        sendResponse({ ok: true });
+        respond(await onAllServers(nodes, (s) => setEnableBlocking(s, false)));
         return;
       }
 
       if (msg.action === "tempDisable") {
         const minutes = Math.max(1, Math.floor(msg.minutes || 5));
-        await temporaryDisableBlocking(minutes);
-        sendResponse({ ok: true });
+        respond(
+          await onAllServers(nodes, (s) => temporaryDisableBlocking(s, minutes)),
+        );
         return;
       }
 
       // ===== Liste der geblockten Domains abrufen =====
       if (msg.action === "blockedList") {
         // Nur Anfragen dieses Geräts anzeigen, nicht die des ganzen Netzwerks.
-        const app = await detectQueryLoggerApp();
-        const clientIps = await findOwnClientIps(app);
-        const items = await findBlocked({
-          app,
-          clientIps,
+        const res = await findBlocked(nodes, {
+          clientIps: await getClientIps(nodes),
           ...(await getLogWindow(msg)),
         });
-
-        sendResponse({ ok: true, items });
+        sendResponse({ ok: true, ...res });
         return;
       }
 
@@ -223,12 +242,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         // Bewusst ohne Client-IP-Filter: robuste Fallback-Abfrage für die aktuelle Seite,
         // auch wenn der DNS-Server das Gerät unter einer anderen Adresse protokolliert.
-        const items = await findBlocked({
-          app: await detectQueryLoggerApp(),
+        const { items } = await findBlocked(nodes, {
           qname: domain,
           ...(await getLogWindow(msg)),
         });
-
         sendResponse({ ok: true, item: items[0] || null });
         return;
       }
@@ -238,8 +255,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const domain = normalizeDomain(msg.domain);
         if (!domain) throw invalidDomain();
 
-        await allowPermanently(domain);
-        sendResponse({ ok: true });
+        respondAllow(await allowPermanently(groups, domain));
         return;
       }
 
@@ -248,8 +264,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const domain = normalizeDomain(msg.domain);
         if (!domain) throw invalidDomain();
 
-        await removeAllow(domain);
-        sendResponse({ ok: true });
+        respondAllow(await removeAllow(groups, domain));
         return;
       }
 
@@ -264,22 +279,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         );
         const minutes = Math.max(1, Math.floor(msg.minutes || minutesDefault));
 
-        const res = await addTempAllow(domain, minutes);
-        sendResponse({ ok: true, ...res });
+        const res = await addTempAllow(groups, domain, minutes);
+        respondAllow(res, {
+          alreadyAllowed: res.results.every(({ value }) => value.alreadyAllowed),
+        });
         return;
       }
 
       // ===== Batch-Prüfung des Allow-Status =====
       if (msg.action === "allowedStatusBatch") {
         const domains = Array.isArray(msg.domains) ? msg.domains : [];
-        const res = await allowedStatusBatch(domains);
+        const res = await allowedStatusBatch(groups, domains);
         sendResponse({ ok: true, ...res });
         return;
       }
 
       sendResponse({ error: `Unknown action: ${msg.action}` });
     } catch (e) {
-      sendResponse(errorResponse(e));
+      sendResponse({
+        ...errorResponse(e),
+        failures: describeFailures(e.failures),
+      });
     }
   })();
 
