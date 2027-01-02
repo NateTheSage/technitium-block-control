@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on **Keep a Changelog**, and this project follows **Semantic Versioning** where possible.
 
-## [Unreleased]
+## [0.5.0] - 2027-01-02
 ### Added
 - Support for several Technitium servers in the same network. Their query logs are combined, and every change applies to all of them. If a server is unreachable, the others keep working and the popup names it.
 - Support for Technitium clusters. One server in the settings is enough: the others are found automatically. Independent servers and clusters can be combined.
